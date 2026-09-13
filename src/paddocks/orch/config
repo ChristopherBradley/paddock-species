@@ -1,0 +1,57 @@
+# Sourced at the top of every orchestrator pass -- edit live, no restart needed.
+YEARS="2023 2022 2025 2021 2020 2019 2018 2017"
+MAXQ=190        # total jobs in the queue (PBS refuses dependency releases near its 200 ceiling)
+PSCAP=90        # LOWERED from 124 at 2026-09-13 02:10, reversing the ramp, because presegment
+                # concurrency is not free: it slows the GPU stage through filesystem contention, and
+                # the GPU stage is 84 % of the run's cost at 36 SU/h.
+                # Measured: ~10.5 s/tile with 44 presegment jobs running, 17-20 s/tile with 85-120.
+                # The comparison is clean -- both sets are LOW-index groups, and the fast one is 2025,
+                # which has denser imagery than the slow 2023 and so should have been slower.
+                # Modelling the remaining 94,944 tiles and 66,779 composites:
+                #   PSCAP  presegment_h  GPU_h  wall_h  total_KSU
+                #     44       32.5       13.8    32.5     17.9
+                #     80       17.9       20.2    20.2     22.5
+                #    124       11.5       28.0    28.0     28.1
+                # 80 beats 124 on BOTH wall-clock and cost, so this is not a cost-for-speed trade --
+                # 124 was simply the wrong side of the optimum once the GPU stage started. The
+                # +10/hour ramp rule was right while presegment was the only stage running; it stops
+                # applying when a dearer stage is competing with it for the same filesystem.
+                # REFIT 03:10: the contention slope was overstated 3x. Measured with GPU running
+                # count held at ~13-14: 10.7 s/tile at PSCAP 44-45, 12.0 at PSCAP 80 -> 0.036
+                # s/tile per presegment job, not 0.134. The bad point was (100, 18 s/tile), taken
+                # from aggregate-throughput-over-running-jobs, the method already shown to
+                # overstate s/tile because jobs still loading their model count as producers.
+                # With the honest slope the wall-clock optimum is near PSCAP 100 and 124 is no
+                # faster than 80 (both GPU-bound) while costing ~1.5 KSU more. Walking back up
+                # +10/hour per the user's rule: 80 -> 90 (03:10) -> 100 next.
+                # history: 64 -> 74 -> 84 -> 94 -> 104 -> 114 -> 124 (presegment-only) -> 80 -> 90
+MAXACTIVE=6     # years worked on per pass (>=4 needed to fill PSCAP=190 at 60 chunks/year)
+POLL=600
+INODE_MIN=120000
+COST_REF=2538   # SU/year measured on the 2024 9 km run
+# HALT BUDGET 30 KSU (user, 2026-09-12 21:20): continue without checking in so long as the run
+# keeps tracking below 30 KSU total. The guard is progress-calibrated rather than an absolute
+# counter, which is what makes it useful: it compares SU billed so far against what THAT MUCH
+# measured progress should have cost, so it fires as soon as the run is *on track* to exceed the
+# budget, not only once the money is already spent. Setting the tolerance to
+#   30,000 / (COST_REF 2538 x 8 years) = 1.478
+# makes it equivalent to "halt if projected total > 30 KSU", and at full completion it fires at
+# exactly 30 KSU. Was 1.35 (= 27.4 KSU).
+# NB billed SU counts only ENDED jobs, so this lags real burn by up to a group's walltime; the
+# hourly check tracks inferred burn from elapsed job-hours as well, which the guard cannot see.
+COST_TOL=1.478
+SP_RESERVE=60   # queue slots presegment may never occupy, held for SAM+predict (MAXACTIVE x 15 groups)
+SP_WALLTIME_BIG=08:00:00    # PER_SAM=4 groups (2023, 2022 only). Measured 5:01-5:56 against a 6 h
+                            # request, one with 4 min to spare, so 6 h was not safe either.
+SP_WALLTIME_SMALL=05:00:00  # PER_SAM=2 groups (the six years not yet started): ~2.7-3.5 h.
+                            # Walltime is billed on USE, so a generous request costs nothing; the only
+                            # price is scheduling, which is why the many small jobs keep a tight 5 h.
+# 2026-09-13 10:20 (user approved): PER_SAM_NEW 2 -> 4. BUG: yenv() picks LEGACY whenever sam/spjobs.txt
+# is non-empty, and a year's OWN first PER_SAM=2 submission creates that file, so every year flipped to 4 on
+# its second pass; the lone 2-chunk jobs then read the rewritten 4-chunk s<k>.csv. Verified no tile predicted
+# twice. 4 @ 8 h is safe at the measured 10.5-12.5 s/tile, so every year now runs at 4.
+# Do NOT edit multiyear_9km.sh while it runs (bash reads scripts incrementally).
+PER_SAM_NEW=4      # GPU group size for years that have not started sampredict (2025, 2021, 2020,
+                   # 2019, 2018, 2017). See the long note in multiyear_9km.sh yenv().
+PER_SAM_LEGACY=4   # 2023 and 2022 keep the grouping they already started with.
+

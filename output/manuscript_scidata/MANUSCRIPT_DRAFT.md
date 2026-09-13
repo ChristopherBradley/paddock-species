@@ -6,7 +6,7 @@
 
 # Abstract
 
-We present a national dataset of canola, cereal and legume fields across Australia at 10 m resolution. Fields were segmented from Sentinel-2 imagery with the Segment Anything Model and classified into three crop groups by a gradient-boosted model on spectral indices. The classifier was trained on 2,194 Grains Research and Development Corporation (GRDC) National Variety Trial records. Each polygon carries a predicted class, a confidence score and, for cereals and legumes, a yield estimate. The 2024 national map contains 1,010,627 polygons, of which 429,951 carry a class. The same pipeline was run for every season from 2017 to 2025. The result is nine annual maps and a consensus layer of XXX fields with their crop group in each season. Mapped canola composition tracks Australian Bureau of Statistics sown-area statistics with r = 0.76 across 151 regions. The released map estimates 1.10 times as much cropland as those statistics. Crop presence agrees with WorldCereal at 76% of sampled fields. This is the first publicly available continental map of cropping polygons with classifications at 10 m resolution for Australia.
+We present a national dataset of canola, cereal and legume fields across Australia at 10 m resolution. Fields were segmented from Sentinel-2 imagery using the Segment Anything Model, and classified into three groups. The classifier was a gradient-boosted model trained on 2,194 National Variety Trial records provided by the Grains Research and Development Corporation. Each polygon has a predicted class and confidence score, plus a yield estimate for cereals. The model was run for every year from 2017 to 2025 so we provide nine annual maps and a consensus layer showing a time-series of crop types for polygons that match between years. This layer has XXX fields with an average of XXX canola polygons, XXX cereal polygons, and XXX legume polygons per year. The crop compositions and total areas were compared against the Australian Bureau of Statistics sown-area statistics, and the Australian Bureau of Agricultural and Resource Economics and Sciences state-level sown area with total area and composition agreeing within 10%. Crop presence also agrees with WorldCereal at 82% of sampled fields. This is the first publicly available continental map of cropping polygons with classifications at 10 m resolution for Australia.
 
 ## Keywords
 
@@ -16,13 +16,11 @@ crop-type mapping; Sentinel-2; Segment Anything Model; field segmentation; prese
 
 # Background & Summary
 
-Australia's grains industry covers [Are these the only crops it covers, or are there other things too?] cereals, oilseeds and pulses and is a major export industry. Its gross value of production was $26.7 billion in 2024-25 (ABARES, 2025). Wheat, barley, canola and pulses are grown across a broad cropping belt. The belt runs from central Queensland through New South Wales, Victoria and South Australia to Western Australia. Knowing where each crop is grown each season supports market forecasting, biosecurity planning, input supply and research into the drivers of production. The Australian Bureau of Statistics (ABS) publishes sown area and production by region and state for ...[for which years?]. Additionally, the Australian Bureau of Agricultural and Resource Economics and Sciences (ABARES) publishes state and national totals. However, no public dataset records exist showing which crop was grown in which field across the whole cropping belt. This dataset closes that gap.
+Australia's grains industry is a major export industry with a gross production value of $26.7 billion in 2024-2025, which includes cereals, oilseeds and pulses (ABARES, 2025). Wheat, barley, canola and legumes are grown across a broad cropping belt that runs from central Queensland through New South Wales, Victoria, and South Australia to Western Australia. Knowing where each crop is grown in each season supports market forecasting, biosecurity planning, input supply, and research to improve production. The Australian Bureau of Statistics (ABS) publishes sown area and production statistics by region and state. Additionally, the Australian Bureau of Agricultural and Resource Economics and Sciences (ABARES) publishes state and national totals. However, no public dataset exists showing field-level cropping data across the whole Australian cropping belt.
 
-Several products map cropland at national or global scale. WorldCereal (Van Tricht et al., 2023) provides global 10 m maps of temporary crops, maize and winter and spring cereals from Sentinel-1 and Sentinel-2. The maps are freely available, but have no canola or legume class and the training data has a large gap over Australia (Boogaard et al., 2023). The National Land Use Map (NLUM) of ABARES provides 250 m probability surfaces per commodity for the 2020-21 season (ABARES, 2024). Two regional studies have classified crop types in Australia at 10 m. Sharma et al. (2026) mapped six crops in Western Australia from Sentinel-2 time series, and Al-Shammari et al. (2024) separated cereals from canola across the Murray-Darling Basin with Sentinel-1, Sentinel-2 and MODIS. Both report accuracies above 90% within their regions. However, neither paper points to a public release of its classified map. This dataset adds national coverage of three crop groups, released as field polygons, for nine seasons.
+Several products map cropland at national or global scale. WorldCereal (Van Tricht et al., 2023) provides global 10 m maps of temporary crops, maize and winter and spring cereals from Sentinel-1 and Sentinel-2. The maps are freely available, but the training data has a large gap over Australia (Boogaard et al., 2023). The National Land Use Map (NLUM) from ABARES provides 250 m probability surfaces per commodity for 2020-2021 (ABARES, 2024). Two regional studies have classified crop types in Australia at 10 m. Sharma et al. (2026) mapped six crops in Western Australia from Sentinel-2 time series, and Al-Shammari et al. (2024) separated cereals from canola across the Murray-Darling Basin with Sentinel-1, Sentinel-2 and MODIS. Both report accuracies above 90% within their regions. However, neither paper points to a public release of its classified map.
 
-The dataset we release maps every segmented field in the Australian cropping belt using Sentinel-2 imagery. Fields were segmented with the Segment Anything Model (SAM, Kirillov et al., 2023), then classified with a gradient-boosted model trained on GRDC National Variety Trial (NVT) records. Each polygon is assigned to one of three groups: canola, cereals (wheat, barley and oat) or legumes (chickpea, faba bean, field pea, lentil and lupin). Every polygon carries either a predicted class with confidence, or the reason it was not classified. Cereal polygons also carry a yield estimate. Each polygon records its seasonal NDVI amplitude, which users can apply to remove polygons unlikely to have grown a crop that year.
-
-The 2024 national map contains 1,010,627 polygons, of which 429,951 carry a class. The same pipeline was applied without change to every season from 2017 to 2025. The result is nine annual national maps and a consensus layer of XXX fields. The consensus layer links each field across seasons and records its crop group in each one.
+We release a dataset that maps every segmented field in the Australian cropping belt for 2017 to 2025 using Sentinel-2 imagery. Fields were segmented with the Segment Anything Model (SAM, Kirillov et al., 2023), then classified with a gradient-boosted model trained on GRDC National Variety Trial (NVT) records. Each polygon is assigned to one of three groups: canola, cereals (wheat, barley and oat) or legumes (chickpea, faba bean, field pea, lentil and lupin). Every polygon carries either a predicted class with confidence, or the reason it was not classified. Cereal polygons also carry a yield estimate. Each polygon records its seasonal NDVI amplitude, which users can apply to remove polygons unlikely to have grown a crop that year.
 
 We validated the maps against ABS sown-area statistics and compared them with WorldCereal and NLUM. Canola composition tracks ABS with r = 0.76 across 151 regions, and the map calls 1.10 times as much land crop as the ABS. The excess sits in the cereal and legume classes rather than canola. Technical Validation reports these comparisons in full, and Usage Notes describes the attributes a user can filter on to remove polygons that were unlikely to be cropped in that year.
 
@@ -79,7 +77,7 @@ A polygon was classified only if it passed four checks, and otherwise carries th
 
 Crop composition percentages and total area were compared against ABS sown area for 2024. The comparison used the 151 SA2s where the mapped tiles cover at least 50% of the SA2. A second check compared two ways of computing class shares, to test whether any composition error was an artefact of the decision rule. The first assigns each polygon wholly to its most probable class. The second credits each class with the polygon area multiplied by that class's probability. A sensitivity table reports classified area and composition error at five NDVI amplitude thresholds, to help inform different thresholds that may be useful for different purposes. Confidence intervals on area are not reported, as no probability sample of crop labels exists for Australia at the density needed to follow the method described in Olofsson et al. (2014).
 
-The 2024 map was also compared at the pixel level with WorldCereal 2021 v100 and the NLUM v7 probability surfaces. The comparison used a random sample of 250,000 of the 1,010,627 field centroids. WorldCereal has no canola or legume class, so it was used to check crop presence (its `temporarycrops` layer) and the cereal class (its `wintercereals` layer). NLUM was used to check whether polygons of each class sit on land NLUM rates as probable for that commodity. NLUM's commodity layers are not on a common scale, so each class was scored by an enrichment ratio. The ratio is the median NLUM probability at that class's centroids divided by the median at abstained centroids.
+The 2021 and 2024 maps were also compared at the pixel level with WorldCereal 2021 v100 and the NLUM v7 probability surfaces. Each comparison used a random sample of 250,000 field centroids. WorldCereal has no canola or legume class, so it was used to check crop presence (its `temporarycrops` layer) and the cereal class (its `wintercereals` layer). NLUM was used to check whether polygons of each class sit on land NLUM rates as probable for that commodity. NLUM's commodity layers are not on a common scale, so each class was scored by an enrichment ratio. The ratio is the median NLUM probability at that class's centroids divided by the median at abstained centroids.
 
 Finally, the map itself was scored at the 533 fixed test trials from 2023 and 2024 that fall on the tile grid. A copy of the classifier trained on trials sown 2022 or earlier was used. This checks the released pipeline, including segmentation and the abstention rules, rather than the feature-level model alone.
 
@@ -101,15 +99,15 @@ Nine GeoPackages, one per season, share a single schema. Each row is one segment
 
 | Season | Polygons | Classified polygons | Classified area (M ha) | File size |
 |---|---:|---:|---:|---:|
-| 2017 | XXX | XXX | XXX | XXX |
-| 2018 | XXX | XXX | XXX | XXX |
-| 2019 | XXX | XXX | XXX | XXX |
-| 2020 | XXX | XXX | XXX | XXX |
-| 2021 | XXX | XXX | XXX | XXX |
-| 2022 | XXX | XXX | XXX | XXX |
-| 2023 | XXX | XXX | XXX | XXX |
+| 2017 | 1,257,653 | 314,858 (25.0%) | 13.0 | 3.6 GB |
+| 2018 | 1,053,010 | 306,143 (29.1%) | 12.7 | 3.1 GB |
+| 2019 | 1,025,733 | 362,732 (35.4%) | 15.1 | 3.1 GB |
+| 2020 | 999,096 | 429,579 (43.0%) | 19.0 | 3.1 GB |
+| 2021 | 1,009,494 | 439,072 (43.5%) | 19.8 | 3.2 GB |
+| 2022 | 944,916 | 412,388 (43.6%) | 19.2 | 3.0 GB |
+| 2023 | 996,244 | 380,905 (38.2%) | 17.1 | 3.1 GB |
 | 2024 | 1,010,627 | 429,951 (42.5%) | 19.6 | 3.2 GB |
-| 2025 | XXX | XXX | XXX | XXX |
+| 2025 | 996,839 | 457,110 (45.9%) | 20.9 | 3.2 GB |
 
 Each polygon carries the following attributes.
 
@@ -212,8 +210,7 @@ Table 6 re-scores the same polygons at five presence-gate thresholds. Raising th
 | 0.50 | 14,462,331 | 5.2 | 8.0 |
 
 ## Comparison with WorldCereal and NLUM
-{TODO: repeat this comparison with the 2021 map against WorldCereal 2021 once the 2021 run finishes}
-Both products predate the 2024 map by three years, so some disagreement is real change in what was grown. Against WorldCereal's `temporarycrops` layer, the map's classified-versus-abstained presence call agrees at 76.1% of the 250,000 sampled centroids. 82.1% of abstained centroids are also no-crop in WorldCereal, and 67.9% of classified centroids are also crop. Of the 71,684 centroids the map calls cereal, 44.3% are `wintercereals` in WorldCereal. WorldCereal is an independent product rather than ground truth, so this does not establish which product is right where they differ.
+WorldCereal 2021 matches the 2021 season, so the presence comparison is reported for the 2021 map. Against WorldCereal's `temporarycrops` layer, the 2021 map's classified-versus-abstained presence call agrees at 81.6% of 250,000 sampled centroids. 86.2% of abstained centroids are also no-crop in WorldCereal, and 75.5% of classified centroids are also crop. Of the 71,527 centroids the 2021 map calls cereal, 62.5% are `wintercereals` in WorldCereal. The 2024 map, three seasons later, agrees at 76.1% and 44.3% of its cereal centroids are `wintercereals`. Some of that lower agreement is real change in what was grown. WorldCereal is an independent product rather than ground truth, so this does not establish which product is right where they differ.
 
 Against NLUM, the median oilseed probability at canola centroids is 8.5 times the median at abstained centroids. The cereal ratio at cereal centroids is 1.5 and the legume ratio at legume centroids is 1.0. NLUM therefore rates the map's canola and cereal polygons as more probable for those commodities than abstained land, but not its legume polygons. NLUM's grazing layer supports the presence-gate reading from an unrelated source. The median grazing probability is 60.7% at abstained centroids against 16.9% at classified centroids. Abstained land is therefore concentrated on land NLUM rates as probable grazing country.
 
@@ -240,21 +237,21 @@ The cereal yield model reaches a spatial-transfer root-mean-square error of 1.16
 
 ## National multi-year maps
 
-Table 8 summarises the nine seasons. Classified share ranged from XXX% (XXX) to XXX% (XXX). Against ABS at SA2, mapped canola composition gave r = XXX, XXX and XXX for 2022, 2023 and 2024. The area ratio was XXX, XXX and XXX. Against ABARES state totals, the median absolute error of mapped canola area was XXX% over XXX state-seasons. The median IoU between a field's polygons in consecutive seasons was XXX. A consensus field was found in a median of XXX of the nine seasons. Of consensus fields classified in two consecutive seasons, XXX% changed class, and canola was followed by cereal in XXX% of cases (Fig. 7). Canola is normally grown as a break crop between cereals. Note this means a high rate of repeated canola would point to classification error rather than agronomy. The 2025 season has no ABS figures and no final ABARES figures, so its map is unscored.
+Table 8 summarises the nine seasons. Classified share ranged from 25.0% (2017) to 45.9% (2025). Against ABS at SA2, mapped canola composition gave r = 0.79, 0.72 and 0.76 for 2022, 2023 and 2024. The median absolute error in canola share was 7.0%, 7.1% and 4.3%. The area ratio was 1.12, 1.21 and 1.10. Against ABARES state totals, the median absolute error of mapped canola area was 41.6% over 54 state-seasons. The state totals are lower than ABARES in every season, at 0.62 to 0.85 of the ABARES area for the three groups combined. Unlike the SA2 comparison, a state total includes cropland outside the tile grid and polygons that abstained. The median IoU between a field's polygons in consecutive seasons was XXX. A consensus field was found in a median of XXX of the nine seasons. Of consensus fields classified in two consecutive seasons, XXX% changed class, and canola was followed by cereal in XXX% of cases (Fig. 7). Canola is normally grown as a break crop between cereals. Note this means a high rate of repeated canola would point to classification error rather than agronomy. The 2025 season has no ABS figures, so it is scored against ABARES only. The 2017 map has 1,257,653 polygons, and the median tile holds 1.24 times its polygon count in the other seasons. Its median polygon had 20 clear observations, against 35 to 48 in every other season. Note this means 2017 fields are more fragmented, and its field counts are less comparable with later seasons.
 
 **Table 8.** National maps by season. ABS SA2 statistics exist for 2022-2024 only.
 
-| Season | Classified (%) | Canola / cereal / legume share (%) | ABS canola r | Area ratio | ABARES state MAE (%) |
+| Season | Classified (%) | Canola / cereal / legume share (%) | ABS canola r | Area ratio | ABARES state canola MAE (%) |
 |---|---:|---|---:|---:|---:|
-| 2017 | XXX | XXX / XXX / XXX | - | - | XXX |
-| 2018 | XXX | XXX / XXX / XXX | - | - | XXX |
-| 2019 | XXX | XXX / XXX / XXX | - | - | XXX |
-| 2020 | XXX | XXX / XXX / XXX | - | - | XXX |
-| 2021 | XXX | XXX / XXX / XXX | - | - | XXX |
-| 2022 | XXX | XXX / XXX / XXX | XXX | XXX | XXX |
-| 2023 | XXX | XXX / XXX / XXX | XXX | XXX | XXX |
-| 2024 | 42.5 | 15.4 / 66.6 / 17.9 | 0.76 | 1.10 | XXX |
-| 2025 | XXX | XXX / XXX / XXX | - | - | - |
+| 2017 | 25.0 | 15.0 / 66.7 / 18.3 | - | - | 43.5 |
+| 2018 | 29.1 | 16.0 / 65.2 / 18.8 | - | - | 69.5 |
+| 2019 | 35.4 | 14.1 / 74.2 / 11.7 | - | - | 101.4 |
+| 2020 | 43.0 | 11.8 / 74.9 / 13.4 | - | - | 40.9 |
+| 2021 | 43.5 | 15.4 / 65.5 / 19.1 | - | - | 31.9 |
+| 2022 | 43.6 | 17.4 / 62.1 / 20.4 | 0.79 | 1.12 | 35.9 |
+| 2023 | 38.2 | 16.9 / 69.3 / 13.8 | 0.72 | 1.21 | 50.6 |
+| 2024 | 42.5 | 15.4 / 66.6 / 17.9 | 0.76 | 1.10 | 17.8 |
+| 2025 | 45.9 | 15.0 / 62.8 / 22.2 | - | - | 37.4 |
 
 ---
 

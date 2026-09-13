@@ -1,0 +1,62 @@
+#!/bin/bash
+#PBS -N reclaim_inode
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=1
+#PBS -l mem=4GB
+#PBS -l walltime=04:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+# Reclaim scratch INODES (user decision 2026-09-12). Deletes, in order:
+#   1. the 3,993 per-batch .zarr stores of the 2024 9 km run  (~346,000 files)
+#   2. national2022/samgeo, national2023/samgeo, national2024/samgeo -- the retired 3 km runs'
+#      per-tile composites and segmentations                   (~1,196,000 files)
+# It NEVER touches the top level of those directories, which is where every product lives:
+# national_<y>_crops.gpkg, national_2024_crops_classified.gpkg (the style source
+# run_national.sh `classified` reads), aois.csv and fig_extract/.
+#
+# Runs as a batch job, not on a login node: unlinking 1.5 M files is heavy metadata traffic and
+# NCI asks that such work stay off the login nodes. It is deliberately sequential, printing free
+# inodes and a timestamp after each stage, so the effect on the 64 concurrent presegment jobs
+# writing composites at the same time can be read straight out of this log.
+set -uo pipefail
+D=/scratch/xe2/cb8590/paddock-species-data/derived
+free_inodes() { lquota 2>/dev/null | awk '$1=="xe2" && $2=="scratch" {gsub(/,/,"",$9); gsub(/,/,"",$10); print $10-$9}'; }
+step() { echo "[$(date +%T)] $* | free inodes now: $(free_inodes)"; }
+
+# ---- refuse to delete anything if the things that must SURVIVE are not all present ----
+for keep in $D/national2023/national_2023_crops.gpkg \
+            $D/national2024/national_2024_crops.gpkg \
+            $D/national2024/national_2024_crops_classified.gpkg \
+            $D/national2024/fig_extract/national_2024_centroids.csv; do
+    [ -s "$keep" ] || { echo "ABORT: expected-to-survive file missing: $keep"; exit 1; }
+done
+n_gpkg=$(ls $D/national2024_9km/pred/sp*/p_*.gpkg 2>/dev/null | wc -l)
+[ "$n_gpkg" -eq 3993 ] || { echo "ABORT: expected 3993 kept prediction gpkgs, found $n_gpkg"; exit 1; }
+step "pre-flight OK (all keep-files present, $n_gpkg prediction gpkgs will be kept)"
+
+# ---- 1. the 9 km 2024 zarr stores ----
+for d in $D/national2024_9km/pred/sp*/; do
+    [ -d "$d" ] || continue
+    find "$d" -maxdepth 1 -type d -name 'p_*.zarr' -exec rm -rf {} + 2>/dev/null
+done
+step "deleted 2024 9 km zarr stores; remaining zarr dirs: $(ls -d $D/national2024_9km/pred/sp*/p_*.zarr 2>/dev/null | wc -l), gpkgs still there: $(ls $D/national2024_9km/pred/sp*/p_*.gpkg 2>/dev/null | wc -l)"
+
+# ---- 2. the retired 3 km per-tile trees ----
+for y in 2022 2023 2024; do
+    t=$D/national$y/samgeo
+    case "$t" in
+        $D/national20[0-9][0-9]/samgeo) ;;                 # exactly the shape we intend
+        *) echo "ABORT: refusing to delete unexpected path '$t'"; exit 1;;
+    esac
+    [ -d "$t" ] || { step "national$y/samgeo already gone"; continue; }
+    rm -rf "$t"
+    step "deleted national$y/samgeo (3 km per-tile composites + segmentations)"
+done
+
+echo
+echo "SURVIVING top-level products:"
+for y in 2022 2023 2024; do find $D/national$y -maxdepth 1 -type f -printf '  %10s  %p\n' 2>/dev/null; done
+step "DONE"

@@ -1,0 +1,20 @@
+#!/bin/bash
+#PBS -N my9km_orch
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=1
+#PBS -l mem=8GB
+#PBS -l walltime=24:00:00
+#PBS -l storage=gdata/xe2+gdata/v10+gdata/ka08+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+# The multi-year 9 km orchestrator, as a PBS job so it outlives any SSH/VSCode session
+# (NCI KillUserProcesses=yes reaps login-node launchers -- it killed the 2024 one twice).
+# 1 CPU on normalbw bills as one core, 1.25 SU/h, ~30 SU/day. It hands over to a fresh copy of
+# itself before walltime; see WALL_SOFT in multiyear_9km.sh.
+# 8 GB because the loop runs `run_national.sh classified` (ogr2ogr over a ~1 M polygon
+# GeoPackage) in-process once a year finishes.
+export NUMPY_MADVISE_HUGEPAGE=0
+export PROJ_NETWORK=OFF
+exec bash /scratch/xe2/cb8590/paddock-species-data/derived/orch/multiyear_9km.sh

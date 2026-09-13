@@ -107,5 +107,15 @@
       "compare_national.pbs per year; cross-year consistency; GEE upload; manuscript *_multiyear_TEMPLATE.md sections.",
       "Optionally delete orch/ and the eight national<Y>_9km scratch trees once products are confirmed (scratch purges after ~100 days anyway)."
     ]
+  },
+  "next_session_plan_2026-09-14": {
+    "why": "Session hit gadi's 30-min per-process CPU limit (ulimit -t 1800) while doing the user's 2026-09-14 request. A fresh process gets a fresh 30 min: `claude --continue` in a new terminal/window.",
+    "user_request": "(a) commit [DONE a604247]; (b) update output/manuscript_scidata/MANUSCRIPT_DRAFT.md with the multi-year results; (c) post-run tasks 1-4 below; (d) Google Doc https://docs.google.com/document/d/1o-vy_aahz7JyD5gxG8LfL1tEAJ4sFu0_6dj6tAuBLOU (My Drive > PHD > My Papers > NVT Cropping Polygons, folder id 1JDx2RlKYSAwWzJk0pbgLySUoXPS4_ncG): copy its Abstract and 'Background & Summary' INTO the repo draft; update every other section of the doc FROM the repo draft; clean formatting for Google Docs.",
+    "google_doc_constraint": "The Drive connector reads docs (read_file_content) but update_file only changes title/parent, so the doc cannot be edited in place. Plan: create_file with contentMimeType text/html (converts to a Google Doc with real headings/tables/italics) in the same folder, titled e.g. 'NVT Cropping Polygons (synced 2026-09-14)'; leave the original untouched. Doc has user notes in curly braces ({TODO}, {clean up for google doc...}) and an 'AI Usage Statement?' line; abstract has typos to flag ('Grains and Research Development Corporation', 'Australia Bureau', 'Boogard', missing word in 'the training data has a large over Australia').",
+    "running_jobs": "ABS SA2 comparison 2022 (178910650) and 2023 (178910651) -> output/ABS_COMPARISON_NATIONAL_<Y>_9km.md",
+    "task1_2017": "2017 has 1,509,395 merged polygons (19% above any year) but few classified. Compare per-tile polygon counts, area distribution (<5 ha share), abstain reasons and n_obs against 2018/2019; hypothesis S2B absent before mid-2017 -> sparse series -> fragmented SAM.",
+    "task3_fold_fixes": "Fold the config stage() override (live check before output check) into orch/multiyear_9km.sh and remove the PER_SAM flip; copy the script + config + pbs into the repo (e.g. src/paddocks/orch/) because /scratch purges.",
+    "task4": "compare_national.pbs per year (WorldCereal/NLUM; the doc TODO asks for the 2021 map vs WorldCereal 2021); national consensus layer (polygon_stability.py was only run on map100 and reads per-tile samgeo *_filt.gpkg -- decide between adapting it and matching the final per-year gpkgs by IoU>=0.5, >=5 of 9 seasons, largest outline, 5-300 ha); ABARES state totals for all nine seasons (abares_state_area.csv exists); GEE upload of the eight new final gpkgs via upload_national_crops_gee.sh WITH --private (default is PUBLIC; GRDC must review before public release) as a copyq job; then fill Table 1, Table 8 and the multi-year XXX in the draft.",
+    "writing_rules": "Read ~/Projects/shelterbelts2/WRITING_STYLE.md first; no square brackets left in the draft; run the 25-word sentence check."
   }
 }
