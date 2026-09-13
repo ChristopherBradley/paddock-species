@@ -1,12 +1,56 @@
 # National crop-type map at 9 km — the eight remaining years (2017–2025 minus 2024)
 
-**This file is the live record of the run. If the Claude session died, read this file and then
-`cat /scratch/xe2/cb8590/paddock-species-data/derived/orch/state.json`; between them they are the
-whole picture. Nothing needs restarting by hand unless section 6 says so.**
+**The run is COMPLETE (2026-09-13 23:38). Nothing is running and nothing should be resubmitted.**
+Sections 1–5 describe how it ran; section 6 is the full log.
 
 Started 2026-09-12 by request: run the rest of the years the way 2024 was run at 9 km, expect
 ~2.5 KSU/year (~20 KSU total), keep ~190 jobs in the queue, halt if the cost runs away, save the
 national GeoPackages to `/g/data/xe2/cb8590`, report hourly.
+
+## 0. Outcome
+
+All eight years delivered unattended by the orchestrator, in 36 h (2026-09-12 11:35 → 2026-09-13
+23:38). With 2024 from the earlier run, **every year 2017–2025 now has a national 9 km map** in
+`/g/data/xe2/cb8590/paddock-species-national-9km/` (the eight new years: 24 GeoPackages, 43.5 GB,
+each verified the same size as its scratch original).
+
+| year | delivered | merged polygons | `final_classified` | `final_good` | SU |
+|---|---|---:|---:|---:|---:|
+| 2023 | 09-13 04:43 | 1,217,798 | 380,905 | 273,124 | 3,537 |
+| 2022 | 09-13 05:47 | 1,154,150 | 412,388 | 259,443 | 2,459 |
+| 2025 | 09-13 11:29 | 1,226,098 | 457,110 | 358,688 | 2,598 |
+| 2021 | 09-13 12:29 | 1,235,373 | 439,072 | 304,170 | 2,294 |
+| 2020 | 09-13 16:37 | 1,220,443 | 429,579 | 300,563 | 2,345 |
+| 2019 | 09-13 20:24 | 1,242,071 | 362,732 | 295,744 | 2,242 |
+| 2018 | 09-13 22:02 | 1,271,182 | 306,143 | 243,711 | 2,832 |
+| 2017 | 09-13 23:38 | **1,509,395** | 314,858 | 216,905 | 2,248 |
+| *2024 (earlier run, for reference)* | | | *430,434* | *344,868* | *2,518* |
+
+**Cost: 20,555 SU billed to the eight years + 45 SU of orchestrator jobs ≈ 20.6 KSU**, against
+~20 KSU planned and the 30 KSU halt ceiling. 2023 is the outlier (nine wall-kills, peak
+filesystem contention); the other seven average 2,431 SU.
+
+**Integrity checks that passed:** no tile predicted twice in any year; for every year the
+polygons `boundary` scanned equal the merged file's row count; no DEA pooler errors in any log.
+The only real job failures were one 4-tile OOM batch (2025, self-healed) and one read-only-sqlite
+race (2021 `overlaps`, retried cleanly).
+
+**Two orchestrator bugs were found and fixed mid-run (details in section 6, 2026-09-13):**
+1. *PER_SAM flip*: the smaller GPU groups never took effect, because the "has this year started?"
+   test keyed on a file the year's own first submission creates. Fixed in `config`
+   (`PER_SAM_NEW=4`); no data effect.
+2. *`stage()` race*: a stage counted as done once its output was non-empty, even while its job was
+   still writing, so `boundary` was launched during `merge`'s final write in three years. Every
+   delivered map was verified complete, saved only by PBS start latency. Fixed live by a `stage()`
+   override in `config`, which held for the last four years.
+
+**Before building on these maps:**
+- **2017 has 19 % more merged polygons than any other year** but few classified ones. Check whether
+  segmentation fragmented (2017 has the sparsest Sentinel-2 series, since S2B joined mid-year)
+  before using 2017 in cross-year comparisons. This is a hypothesis, not a finding.
+- The `stage()` fix lives only in `orch/config`; fold it into `multiyear_9km.sh` before that
+  script is reused.
+- Section 7 lists the analyses that were left for afterwards.
 
 ---
 
@@ -232,6 +276,10 @@ only after checking job logs for pooler errors.
 | 2026-09-13 22:32 | **2018 DELIVERED at 22:02**, seventh complete year. Hand-offs all waited: boundary ended 21:44:55 having scanned **1,271,182** polygons, exactly the merged row count → overlaps submitted 21:51:06, ended 21:59:35 → classified 22:02:14. On `/g/data`, sizes identical to scratch: `final` 3.12 GB, `final_classified` **306,143** polygons (0.97 GB), `final_good` **243,711** (0.79 GB). Most segmented polygons of any year yet the fewest classified; 2018 was a severe drought year across eastern Australia, which would fit, but that is an explanation, not a check. **2018 cost 2,832 SU.** Seven years delivered for **18,307 SU**. |
 | 2026-09-13 22:32 | **Orchestrator handover worked.** `178873166` finished its pass, submitted its successor at 22:13:44 and exited 0 (22:13:48, 27.6 SU for its 22 h). The successor `178895040` started 90 s later (22:15:16), holds the lock, and is the only `my9km_orch`; its first pass ran normally with both config overrides in force. |
 | 2026-09-13 22:32 | **2017 fully predicted (15,968/15,968) — every tile of all eight years is now predicted.** All 2017 GPU jobs have ended; `merge` (`178895256`) submitted 22:26:25 and running. Delivery expected ~00:05, after which the orchestrator should log `ALL YEARS COMPLETE` and exit. 19 jobs: orchestrator + 2017 merge + **17 foreign** (`ns_zones` × 15, `ns_analysis` × 2). No STOP/HALT. SU billed **20,551** — per year 2023 3,537 · 2022 2,459 · 2025 2,598 · 2021 2,294 · 2020 2,345 · 2019 2,242 · 2018 2,832 · 2017 2,244 (GPU complete, post-processing still to bill ~3 SU). The guard's ratio is 1.012 at 8.0 year-equivalents, exactly on the 2024 baseline. **Final total ≈ 20.6 KSU** plus ~50 SU of orchestrator jobs, against the 30 KSU ceiling and the ~20 KSU planned. Free inodes 3.06 M. Checks: zero non-zero exits in 11 logs since 21:32, no pooler errors, no memory kills, no duplicate stubs in 2017. |
+
+| 2026-09-13 23:32 | 2017 in its last post-processing stage. `merge` ended 22:39:18 → `boundary` (`178895482`) submitted 22:46:43, ended 23:25:28, having scanned **1,509,395** polygons, exactly the merged row count → `overlaps` (`178896949`) submitted 23:27:36, running. Delivery expected ~23:45–00:00. **2017 has 19 % more segmented polygons than any other year** (next highest: 2018's 1,271,182). Worth a look once it is classified: 2017 is the year Sentinel-2B joined, so its time series is the sparsest in the archive, and a thinner series could fragment segmentation. That is a hypothesis, not a finding. 8 jobs: orchestrator (`178895040`, the only one) + 2017 overlaps + 6 foreign. No STOP/HALT. SU billed 20,554. Free inodes 3.06 M. Checks: zero non-zero exits in 2 logs since 22:32, no pooler errors; **final duplicate sweep across all six years that used sampredict under this run (2025, 2021, 2020, 2019, 2018, 2017): zero stubs in more than one `done_stubs.txt`**; `PER_SAM_NEW=4`. |
+
+| 2026-09-13 23:38 | **2017 DELIVERED at 23:38:34 — eighth and last year. `ALL YEARS COMPLETE: 8 of 8. Total billed 20554.8 SU over 36 h.`** Overlaps ended 23:35:52 → classified 23:38:24, so the gate held to the end. On `/g/data`, sizes identical to scratch: `final` 3.55 GB (the largest year), `final_classified` **314,858** polygons (1.04 GB), `final_good` **216,905** (0.74 GB). **2017 cost 2,248 SU.** The orchestrator (`178895040`) exited 0 and the queue holds none of this run's jobs. Orchestrator jobs across the run billed 44.7 SU (1.11 + 2.00 + 4.96 + 4.94 + 2.36 + 27.58 + 1.74). **Run total ≈ 20,600 SU.** Hourly monitoring stopped. Summary in section 0; `handoff.json` updated to `MULTIYEAR_9KM_RUN_COMPLETE`. |
 | 2026-09-13 12:45 | **Login-node pressure (not the run):** this user's login-node cgroup was at **991 of 1,000 pids** and 3.68 of 4 GB, and a `fork` failed mid-check. The orchestrator is a PBS job and unaffected, but hourly checks and VS Code are. Holding it: 7 Claude processes (paddock-species ×3, including one from Sat 10:12; agriwebb ×2; shelterbelts2; nora_shelter) and 4 VS Code extension hosts, each with a 49-thread `pet` server. Left for the user to close — none were killed. |
 
 ## 6b. Scratch inode survey (2026-09-12)

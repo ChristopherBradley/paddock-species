@@ -1,21 +1,20 @@
 {
-  "stage": "MULTIYEAR_9KM_RUN_IN_PROGRESS",
-  "updated": "2026-09-12",
+  "stage": "MULTIYEAR_9KM_RUN_COMPLETE",
+  "updated": "2026-09-13",
   "description": "National crop-type map, one year at a time, via src/paddocks/run_national.sh. See PAPER_PLAN.md E8 and output/PROJ_NOTES.md 2026-09-04 entry for full narrative context.",
   "years_done": [
-    "2023",
-    "2024"
-  ],
-  "years_remaining_in_order": [
-    "2022",
     "2017",
     "2018",
     "2019",
     "2020",
     "2021",
+    "2022",
+    "2023",
+    "2024",
     "2025"
   ],
-  "current_year": "2022",
+  "years_remaining_in_order": [],
+  "current_year": null,
   "current_year_state_2026-09-04": {
     "aois_total": 99465,
     "composites_pct_before_repair": 99.2,
@@ -90,7 +89,7 @@
   "note_2024_9km": "national2024_9km is the 9 km re-run of 2024 (adopted model, final pipeline); national2024 (3 km) is the retired map kept for comparison.",
   "multiyear_9km_run": {
     "what": "The eight remaining national years at 9 km (2017-2025 minus 2024), run as one job. AUTHORITATIVE RECORD: output/MULTIYEAR_9KM_RUN.md -- read it first, then /scratch/xe2/cb8590/paddock-species-data/derived/orch/state.json.",
-    "resume": "Say 'continue'. Concretely: (1) read output/MULTIYEAR_9KM_RUN.md; (2) cat $ORCH/state.json where ORCH=/scratch/xe2/cb8590/paddock-species-data/derived/orch; (3) qstat -u cb8590 | grep my9km_orch -- if no orchestrator is alive and no STOP/HALT file explains why, `qsub $ORCH/multiyear_9km.pbs` (idempotent, resumes from disk); (4) re-arm the hourly status loop.",
+    "resume": "Run is COMPLETE -- nothing to resume or resubmit. Do NOT qsub multiyear_9km.pbs. Start from post_run_todo.",
     "orchestrator": "PBS job my9km_orch (normalbw, 1 cpu, 8 GB, 24 h, ~1.25 SU/h), first id 178840369, submitted 2026-09-12 11:35. Runs $ORCH/multiyear_9km.sh, which recomputes every year's state from disk each pass and resubmits itself before walltime. It is a PBS job rather than a login-node launcher because NCI KillUserProcesses=yes reaps login-node loops (it killed the 2024 launcher twice). Compute nodes CAN qsub and CAN see their own jobs in qstat -- verified 2026-09-12 by job 178839997.",
     "years_order": "2023 2022 2025 2021 2020 2019 2018 2017 (ABS-scorable years first, then newest-first)",
     "per_year_pipeline": "grid (GRID_FROM=2024_9km) -> chunks (60) -> presegment (60 CPU) -> sampredict (15 GPU) -> merge -> boundary -> overlaps -> classified -> copy the three final gpkgs to /g/data/xe2/cb8590/paddock-species-national-9km/. Settings identical to the adopted 2024 9 km run, plus --no-zarr.",
@@ -98,6 +97,15 @@
     "code_changes_2026-09-12": "run_national.sh: (a) JOBPFX prefixes every PBS job name AND the live-job guards that read those names back, without which concurrent years collide -- year A's live ps_p000 would make year B skip its own p000 forever; (b) PREDICT_EXTRA hook, used to pass --no-zarr; (c) BUG FIX in `grid`: it relabelled stubs by replacing the literal 'nlum_<year>_', which does not occur in the 9 km grid's 'nlum9_2024_...' stubs -- every new 9 km year would have silently carried 2024's stub names. It now anchors on nlum\\d*_<year>_ and refuses to relabel if any row does not match. Both grid paths re-tested.",
     "inode_constraint": "The binding constraint was scratch INODES, not SU and not TB. A 9 km year writes ~420k files, ~346k of them per-batch .zarr stores; only 749k inodes were free. --no-zarr cuts a year to ~72k files so eight years fit in ~576k. The orchestrator halts below 120k free inodes. NOT DONE (needs a decision): deleting the three retired 3 km runs (national2022/2023/2024, ~1.2 M files) would roughly triple the headroom.",
     "budget_decision_2026-09-12": "User raised the halt threshold to 30 KSU: continue without flagging as a decision so long as the run keeps tracking below 30 KSU total. Implemented as COST_TOL=1.478 in orch/config (= 30,000 / (COST_REF 2538 x 8 years)), so the progress-calibrated guard fires when the PROJECTED total passes 30 KSU, not merely when 30 KSU has been spent. Original expectation was ~20 KSU; measured presegment is 435 SU/yr (5 % over 2024) and sampredict is still unmeasured, with per-group times spanning 3.1-4.9 h (112-176 SU), so the plausible 8-year range at 21:20 was 17-25 KSU.",
-    "years_delivered": "2023 delivered 2026-09-13 04:43 to /g/data/xe2/cb8590/paddock-species-national-9km/: national_2023_crops_final.gpkg (996,244 polygons), _final_classified.gpkg (380,905), _final_good.gpkg (273,124). Cost 3,537 SU. The merge->boundary->overlaps->classified->publish chain ran unattended and is proven. Remaining order: 2022 (boundary running), 2025, 2021, 2020, 2019, 2018, 2017."
+    "years_delivered": "2023 delivered 2026-09-13 04:43 to /g/data/xe2/cb8590/paddock-species-national-9km/: national_2023_crops_final.gpkg (996,244 polygons), _final_classified.gpkg (380,905), _final_good.gpkg (273,124). Cost 3,537 SU. The merge->boundary->overlaps->classified->publish chain ran unattended and is proven. Remaining order: 2022 (boundary running), 2025, 2021, 2020, 2019, 2018, 2017.",
+    "result": "COMPLETE 2026-09-13 23:38:54 ('ALL YEARS COMPLETE: 8 of 8', orchestrator exited 0). All nine national 9 km years (2017-2025) are on /g/data/xe2/cb8590/paddock-species-national-9km/ (24 gpkgs for the eight new years, 43.5 GB; sizes verified identical to scratch). Billed 20,554.8 SU over 36 h plus 44.7 SU of orchestrator jobs = ~20.6 KSU vs ~20 KSU planned and the 30 KSU ceiling. Per year SU: 2023 3,537 / 2022 2,459 / 2025 2,598 / 2021 2,294 / 2020 2,345 / 2019 2,242 / 2018 2,832 / 2017 2,248. Per-year polygon counts and the full log: output/MULTIYEAR_9KM_RUN.md section 0 and section 6.",
+    "bugs_found_during_run_2026-09-13": "(1) PER_SAM flip: yenv() chose PER_SAM_LEGACY whenever sam/spjobs.txt was non-empty, which a year's own first submission creates, so PER_SAM=2 never took effect; config PER_SAM_NEW=4. No tile predicted twice in any year (verified). (2) stage() race: tested `[ -s out ] && return 0` before `live jn`, so the next stage could start on a file still being written; boundary was submitted during merge's final write in 2023/2022/2025 (saved by PBS start latency; boundary scanned == merged rows for every year). Fixed by a stage() override in $ORCH/config -- NOT yet folded into multiyear_9km.sh.",
+    "post_run_todo": [
+      "Fold the config stage() override into orch/multiyear_9km.sh (live check before output check) and remove the PER_SAM flip logic.",
+      "Investigate 2017's 1,509,395 merged polygons (19% above any other year) before using it -- Sentinel-2B-sparse series fragmenting segmentation is a hypothesis only.",
+      "ABS SA2 comparison for 2022 and 2023 (abs_national.pbs, PRED=.../national_<Y>_crops_final.gpkg, ABS_EXTRA='--count-as-classified no_crop_shape').",
+      "compare_national.pbs per year; cross-year consistency; GEE upload; manuscript *_multiyear_TEMPLATE.md sections.",
+      "Optionally delete orch/ and the eight national<Y>_9km scratch trees once products are confirmed (scratch purges after ~100 days anyway)."
+    ]
   }
 }
