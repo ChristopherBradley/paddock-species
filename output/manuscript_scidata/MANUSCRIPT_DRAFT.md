@@ -19,7 +19,7 @@ Several products map cropland at national or global scale. WorldCereal (Van Tric
 
 We release a dataset that maps every segmented field in the Australian cropping belt for 2017 to 2025 using Sentinel-2 imagery time lapse data. Fields were segmented with the Segment Anything Model (SAM, Kirillov et al., 2023), then classified with a gradient-boosted model trained on GRDC National Variety Trial (NVT) records. Each polygon is assigned to one of three groups: canola, cereals (wheat, barley and oat) or legumes (chickpea, faba bean, field pea, lentil and lupin). Every polygon carries either a predicted class with confidence, or the reason it was not classified. Cereal polygons also carry a yield estimate.
 
-We validated the maps against ABS sown-area statistics and compared them with WorldCereal and NLUM. Canola composition tracks ABS with r = 0.76 across 151 regions, and the map calls 1.10 times as much land crop as the ABS. The excess sits in the cereal and legume classes rather than canola. Technical Validation reports these comparisons in full, and Usage Notes describes the attributes a user can filter on to remove polygons that were unlikely to be cropped in that year.
+We validated the maps against ABS sown-area statistics and compared them with WorldCereal and NLUM. Canola composition tracks ABS with r = 0.76 across 151 regions, and the map calls 1.10 times as much land crop as the ABS. The excess sits in the cereal and legume classes rather than canola. Technical Validation reports these comparisons in full.
 
 # Methods
 
