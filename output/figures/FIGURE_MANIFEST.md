@@ -1,48 +1,43 @@
-# Figure Manifest — paddock-species
+# Figure manifest, Scientific Data draft
 
-Venue: Remote Sensing of Environment (backup: Scientific Data). Source of truth: `output/PAPER_PLAN.md` §13.
+**Updated 2026-09-14.** Seven figures, numbered as in
+`output/manuscript_scidata/MANUSCRIPT_DRAFT.md`, all rebuilt from the final 9 km products. The
+August figures (3 km national run, 100 km Riverina block, the 0.821/0.823 classifier and the
+presence-gate experiment) were removed and are in git history.
 
-8 figures planned (MAX_FIGURES=8, soft cap). All code-generated (pathway=`code`) — no diagram
-needed an external image model; the pipeline schematic (Fig01a) was simple enough to draw
-directly with matplotlib `FancyBboxPatch`/`FancyArrowPatch`.
+Rebuild any figure on a gadi login node, each in under a minute:
 
-**Status as of 2026-08-30**: 8 of 8 ready. Fig07's national panel is an explicit
-`[PENDING: E8]` placeholder, not a finding — the user has deferred E8 pending a colleague
-discussion of validation methodology, so this stays pending for the foreseeable draft.
+```bash
+cd output/figures/scripts
+/g/data/xe2/cb8590/miniconda/envs/shelterbelts/bin/python Fig03_national_map.py
+```
 
-## Consistency Issues
+`_style.py` holds the shared class colours and save helper. `_abs_report.py` parses the per-SA2
+tables of `ABS_COMPARISON_NATIONAL_<year>_9km.md`. Scripts parse report tables rather than
+copying numbers in, and assert the counts they expect (543 test trials, 151 SA2s, 1,010,627
+polygons), so a changed report fails loudly instead of plotting stale values.
 
-- **Fig03 regenerated 2026-08-30** — the old `confusion_group3_reviewed.png` (flagged by
-  `PAPER_PLAN.md` §13 as needing a numeric check) is replaced by `Fig03_confusion_matrices.png`,
-  built directly from the raw confusion counts in `output/arms/GROUP3_reviewed.md`. Resolved.
-- **PAPER_PLAN.md §13's Fig04 caption draft said "five abstain reasons"** — measured directly
-  from `national_2024_crops.gpkg` (`GROUP BY abstain_reason`), there are only **four**:
-  `area_below_min` (339,043), `no_crop_signal` (269,134), `unsegmented_blob` (48,016),
-  `too_few_observations` (39,623). `PAPER_PLAN.md` should be corrected to say four, not five.
-- **PAPER_PLAN.md §24's "132 well-covered SA2s" is off by one against a direct re-parse.**
-  Re-deriving the cover>=50% subset from `ABS_COMPARISON_NATIONAL.md`'s own published table
-  (Fig02's data source) gives **133**, not 132. Two SA2s display exactly "50%" after integer
-  rounding (Mildura Surrounds, Millmerran); the discrepancy is almost certainly one of these
-  sitting at e.g. 49.6% unrounded, just under `abs_compare.py`'s `--min-cover 0.5` cutoff,
-  which only the unrounded figure (not in the markdown) can resolve. Fig02 reports 133 as
-  measured; treat "132" in prose elsewhere as approximate pending a check against the
-  script's own intermediate output.
-- **Two national2024 GeoPackages exist and are easy to conflate**: `national_2024_crops.gpkg`
-  (1,346,582 rows, columns `pred`/`abstain_reason`, includes abstained polygons — this is
-  what Fig04 uses and what PAPER_PLAN's "1,346,582" figure refers to) vs.
-  `national_2024_crops_classified.gpkg` (650,766 rows, column `predicted_crop_type`, a
-  DERIVED subset with abstained rows already dropped). Do not use the second file for any
-  claim about abstain rate or total polygon count.
+| Fig | File | Source | Checked against the draft |
+|---|---|---|---|
+| 1 | `Fig01_pipeline_example` | `derived/national2024_9km/national_2024_crops_final.gpkg`, tile `nlum9_2024_r314_c396` | pipeline stages follow Methods |
+| 2 | `Fig02_study_area` | `derived/national2024_9km/aois.csv`, `ABS_COMPARISON_NATIONAL_2024_9km.md`, SA2 shapefile | 15,968 tiles, 151 SA2s |
+| 3 | `Fig03_national_map` | `derived/national2024_9km/compare/national_2024_centroids.csv` (centroids of the final map) | 1,010,627 polygons, 429,951 classified |
+| 4 | `Fig04_confusion_matrices` | `GROUP3_MODEL_shipped_plus_sharma6.md` | Table 2, macro F1 0.890 / 0.892 |
+| 5 | `Fig05_abs_validation` | `ABS_COMPARISON_NATIONAL_2024_9km.md` | r 0.76, median area ratio 1.10 |
+| 6 | `Fig06_yield` | `YIELD_cereal_pooled.md`, `YIELD_CALIBRATION.md` | Table 7 R², factor 0.6248, 2023 and 2024 checks |
+| 7 | `Fig07_multiyear` | `derived/multiyear/state_vs_abares.csv`, `CONSENSUS_NATIONAL.md` | map/ABARES ratio 0.62-0.85, canola then cereal 81.0% |
 
-## Registry
+## Choices a reader of the figure may ask about
 
-| ID | Title | Type | Pathway | Priority | Status | Data Source | Script | Notes |
-|---|---|---|---|---|---|---|---|---|
-| Fig01 | Pipeline overview + example output | hybrid (schematic + map) | code | HIGH | ready | `map100/consensus_crops.gpkg` (`crop_2024`) | `scripts/Fig01_hero.py` | 12km x 12km window, Riverina; 361 polygons, all 4 classes present |
-| Fig02 | Study area map | study-area map | code | HIGH | ready | `national2024/aois.csv`, `map100/regions.csv`, `abs/SA2_2021_AUST_GDA2020.shp`, `ABS_COMPARISON_NATIONAL.md` | `scripts/Fig02_study_area.py` | EPSG:3577; 133 validation SA2s (see Consistency Issues) |
-| Fig03 | Classifier confusion matrices (temporal + spatial) | confusion matrix | code | HIGH | ready | `output/arms/GROUP3_reviewed.md` | `scripts/Fig03_confusion_matrices.py` | Regenerated 2026-08-30 from raw counts; matches 0.821/0.823 exactly |
-| Fig04 | National 2024 map, full continent | choropleth/density map | code | HIGH | ready | `national2024/national_2024_crops.gpkg` (via extracted centroid CSV) | `scripts/Fig04_national_map.py` | EPSG:3577; 3km majority-class grid, NOT per-polygon vectors (see script docstring) |
-| Fig05 | ABS validation: composition and area-inflation | grouped bar + decomposition | code | HIGH | ready (prior pass) | `ABS_COMPARISON_100km.md`, `ABS_COMPARISON_NATIONAL.md` | `scripts/Fig05_abs_validation.py` | numbers copied verbatim from those reports |
-| Fig06 | Presence-gate trade-off | grouped bar | code | HIGH | ready (prior pass) | `PHENOLOGY_GATE.md` | `scripts/Fig06_gate_tradeoff.py` | — |
-| Fig07 | Multi-year regional evidence + national placeholder | line/bar + reserved panel | code | MEDIUM | ready (regional); **[PENDING: E8]** (national panel) | `ABS_COMPARISON_100km.md` | `scripts/Fig07_multiyear_regional.py` | do not fill panel (b) until the national multi-year run lands |
-| Fig08 | Cereal yield model + ABS calibration | grouped bar + line | code | MEDIUM | ready (prior pass) | `YIELD_cereal_pooled.md`, `YIELD_CALIBRATION.md` | `scripts/Fig08_yield_summary.py` | aggregate-only by design — no per-trial scatter (GRDC NDA) |
+- **Fig 1 shows exactly one tile.** Any window wider than the 9 km grid pitch contains tile
+  edges, and a few straight cuts along them survive the tile-overlap merge. The draft reports
+  that rate rather than the hero panel illustrating it.
+- **Fig 3 takes the majority among classified polygons only.** Counting abstained polygons
+  greys out most of the belt (96k of 136k cells), because the 306k small `area_below_min`
+  polygons outnumber fields by count.
+- **Fig 5 prints r and the area ratio but not the canola median absolute error.** The per-SA2
+  table is rounded to 0.1%, and the error recomputed from it is 4.4% against the report's 4.3%.
+- **Fig 6 shows the 51-feature cereal model only.** That is the model the national maps were
+  scored with (`models/cereal_yield.joblib`). No legume yield model was applied, and in every
+  season checked (2017, 2024, 2025) no legume or canola polygon carries a yield.
+- **No figure plots NVT trial locations or per-trial yields** (GRDC data-use agreement).

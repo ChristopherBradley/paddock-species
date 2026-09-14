@@ -36,7 +36,7 @@ The national maps cover the Australian cropping belt as 15,968 tiles of 9 km (Fi
 
 ## Data sources
 
-Sentinel-2 surface reflectance was read from Digital Earth Australia's analysis-ready products (`ga_s2am_ard_3`, `ga_s2bm_ard_3` and `ga_s2cm_ard_3`) through the National Computational Infrastructure datacube. Ground truth for the classifier and the yield model came from the GRDC National Variety Trials, obtained on 1 May 2025. The file records 4,479 trials of nine crops sown from 2017 to 2024 with valid coordinates. Each trial coordinate marks a corner of a small block of variety plots inside a commercial field. NVT protocol requires the surrounding field to be sown to the same crop within about two weeks of the trial (GRDC, XXXX). The field around a trial point is therefore a labelled sample of that crop. This is an updated version of the dataset described by Newman and Furbank (2021), used with permission from the GRDC as in that study.
+Sentinel-2 surface reflectance was read from Digital Earth Australia's analysis-ready products (`ga_s2am_ard_3`, `ga_s2bm_ard_3` and `ga_s2cm_ard_3`) through the National Computational Infrastructure datacube. Ground truth for the classifier and the yield model came from the GRDC National Variety Trials, obtained on 1 May 2025. The file records 4,479 trials of nine crops sown from 2017 to 2024 with valid coordinates. Each trial coordinate marks a corner of a small block of variety plots inside a commercial field. NVT protocol requires the surrounding field to be sown to the same crop within about two weeks of the trial (GRDC, XXXX). The field around a trial point is therefore a labelled sample of that crop. This is an updated version of the same dataset described by Newman & Furbank (2021), used with permission from the GRDC as per Newman and Furbank (2021).
 
 Independent validation used ABS sown-area statistics by Statistical Area Level 2 (SA2), the smallest region for which ABS publishes sown area, for 2022 to 2024. ABARES state-level sown area was used as a second reference series. The NLUM v7 250 m per-commodity probability surfaces for 2020-21 (ABARES, 2024) were used to select the 15,968 tiles of 9km x 9km mentioned above. They were also used as an independent comparison product for the ratio of the different crop groups. WorldCereal 2021 v100 (Van Tricht et al., 2023) was used as a fourth comparison product.
 
@@ -67,7 +67,7 @@ Crop groups were predicted by a `HistGradientBoostingClassifier` (scikit-learn, 
 
 ## Yield estimation
 
-Cereal yield (wheat, barley and oat pooled) was estimated by a `HistGradientBoostingRegressor` trained on 1,119 cereal trials. Legume yield (chickpea, faba bean, field pea, lentil and lupin pooled) was estimated by a second regressor trained on 490 legume trials. Both use the 153 features described above. The three indices NDVI, NDYI and CFI alone gave a lower spatial-transfer R² (0.526 against 0.564 for cereals and 0.371 against 0.458 for legumes). NVT trial yields exceed commercial field yields, so each model's output was calibrated to ABS with a single national multiplicative factor. The cereal factor is XXX and the legume factor is XXX. Each factor was fitted on the 2022 ABS implied yield and checked on 2023 and 2024. The calibrated cereal median fell within XXX% and XXX% of the ABS figure in those years. The legume median fell within XXX% and XXX%. Both the raw (NVT-equivalent) and the calibrated yield are provided on every classified cereal and legume polygon. Canola yield is not provided because an optical-only model was no better than a year-and-state mean (spatial-transfer R² 0.271 against 0.290). Adding Sentinel-1 backscatter raised canola R² to 0.371 and also improved the cereal model, but Sentinel-1 was not acquired nationally because of compute constraints.
+Cereal yield (wheat, barley and oat pooled) was estimated by a `HistGradientBoostingRegressor` trained on 1,119 cereal trials. It uses the 51 features from the three indices NDVI, NDYI and CFI. A refit on all nine indices raised the spatial-transfer R² from 0.526 to 0.564. NVT trial yields exceed commercial field yields, so the model output was calibrated to ABS with a single national multiplicative factor of 0.6248. The factor was fitted on the 2022 ABS implied yield and checked on 2023 and 2024. The calibrated NVT median fell within 18% and 3% of the ABS figure in those years. Both the raw (NVT-equivalent) and the calibrated yield are provided on classified cereal polygons. [I asked to give the yield of the larger polygon] Polygons merged across a tile boundary carry no yield, and they are 16% of cereal polygons in 2024. Legume yield is not provided. A legume model on the nine indices reached a spatial-transfer R² of 0.458 against 0.133 for a year-and-state mean. Canola yield is not provided because an optical-only model was no better than a year-and-state mean (spatial-transfer R² 0.271 against 0.290). Adding Sentinel-1 backscatter raised canola R² to 0.371 and also improved the cereal model, but Sentinel-1 was not acquired nationally because of compute constraints.
 
 ## Abstention rules
 
@@ -115,7 +115,7 @@ Each polygon carries the following attributes.
 - `abstain_reason`: why a polygon was not classified, one of `area_below_min`, `no_crop_signal`, `too_few_observations` or `unsegmented_blob` (Methods). In 2024 these hold 305,943, 227,263, 38,177 and 9,293 polygons respectively. A fifth value, `no_crop_shape`, flags a classified polygon whose seasonal NDVI curve lacks a clear green-up and senescence. Such a polygon keeps its class and counts as classified in every total reported here.
 - `confidence`: the classifier's probability for the predicted class, and `p_canola`, `p_cereal` and `p_legume`, the probability of each class. Null where `pred` is null.
 - `ndvi_amp`: the NDVI amplitude used by the presence gate, on every polygon.
-- `yield_tha` and `yield_tha_calibrated`: raw (NVT-equivalent) and ABS-calibrated yield in tonnes per hectare, on cereal and legume polygons only.
+- `yield_tha` and `yield_tha_calibrated`: raw (NVT-equivalent) and ABS-calibrated yield in tonnes per hectare, on cereal polygons only. Null on polygons merged across a tile boundary (`boundary_action` of `union`).
 - `area_ha`, `compactness`, `n_obs`, `clear_frac` and `treed_frac`: the polygon's area, compactness ratio, number of clear Sentinel-2 observations, mean clear fraction and estimated tree cover fraction.
 - `year` and `stub`: the season and the tile the polygon came from.
 - Provenance of the tile-overlap merge: `boundary_action`, `merge_n`, `class_conflict`, `raster_cut_m` and `overlap_merge_n`. `raster_cut_m` is the length of boundary within 30 m of the tile's raster edge, and `class_conflict` marks a field whose two tile views disagreed on class. Both can be used as quality flags.
@@ -129,7 +129,7 @@ One GeoPackage holds one polygon per field that at least five of the nine annual
 
 ## Model artefacts
 
-The classifier (`group3_map_sharma6.joblib`) and the cereal and legume yield models (`cereal_yield.joblib` and `legume_yield.joblib`) are released with the data (Code Availability). A user can re-derive any prediction from the 153-feature field-median input described in Methods.
+The classifier (`group3_map_sharma6.joblib`) and the cereal yield model (`cereal_yield.joblib`) are released with the data (Code Availability). A user can re-derive any prediction from the 153-feature field-median input described in Methods.
 
 ---
 
@@ -160,19 +160,19 @@ The released pipeline was scored at the 533 test trials from 2023 and 2024 that 
 
 Neither ABS nor ABARES is ground truth. The two agencies' national sown-area figures differ by a median of 6.8% across the three seasons and three crop groups in Table 3. No map-versus-reference difference smaller than that should be read as a map error.
 
-**Table 3.** National sown area from the two official series.
+**Table 3.** National sown area from the two official series, and the classified area of the map. Mapped area covers the 9 km tiles only.
 
-| Year | Class | ABS area (ha) | ABARES area (ha) | ABS/ABARES ratio |
-|---|---|---|---|---|
-| 2022 | Canola | 4,356,211 | 3,900,000 | 1.12 |
-| 2022 | Cereal | 16,732,981 | 17,229,002 | 0.97 |
-| 2022 | Legume | 1,849,231 | 2,154,200 | 0.86 |
-| 2023 | Canola | 3,714,767 | 3,507,000 | 1.06 |
-| 2023 | Cereal | 14,508,085 | 16,633,296 | 0.87 |
-| 2023 | Legume | 1,697,392 | 2,250,103 | 0.75 |
-| 2024 | Canola | 3,671,196 | 3,438,500 | 1.07 |
-| 2024 | Cereal | 17,627,545 | 17,733,000 | 0.99 |
-| 2024 | Legume | 3,340,448 | 3,183,800 | 1.05 |
+| Year | Class | ABS area (ha) | ABARES area (ha) | ABS/ABARES ratio | Mapped area (ha) |
+|---|---|---|---|---|---|
+| 2022 | Canola | 4,356,211 | 3,900,000 | 1.12 | 3,347,333 |
+| 2022 | Cereal | 16,732,981 | 17,229,002 | 0.97 | 11,938,649 |
+| 2022 | Legume | 1,849,231 | 2,154,200 | 0.86 | 3,925,186 |
+| 2023 | Canola | 3,714,767 | 3,507,000 | 1.06 | 2,885,332 |
+| 2023 | Cereal | 14,508,085 | 16,633,296 | 0.87 | 11,857,087 |
+| 2023 | Legume | 1,697,392 | 2,250,103 | 0.75 | 2,361,025 |
+| 2024 | Canola | 3,671,196 | 3,438,500 | 1.07 | 3,021,193 |
+| 2024 | Cereal | 17,627,545 | 17,733,000 | 0.99 | 13,044,543 |
+| 2024 | Legume | 3,340,448 | 3,183,800 | 1.05 | 3,509,441 |
 
 Across the 151 well-covered SA2s, the mapped canola share of crop area tracks the ABS share (Fig. 5). The correlation is r = 0.76 and the median absolute error in canola share is 4.3%. The mapped area of all three classes combined, however, is larger than the sown area ABS records. The median ratio of mapped crop area to ABS sown area over the same SA2s is 1.10.
 
@@ -210,30 +210,24 @@ Table 6 re-scores the same polygons at five presence-gate thresholds. Raising th
 | 0.50 | 14,462,331 | 5.2 | 8.0 |
 
 ## Comparison with WorldCereal and NLUM
-WorldCereal 2021 matches the 2021 season, so the presence comparison is reported for the 2021 map. Against WorldCereal's `temporarycrops` layer, the 2021 map's classified-versus-abstained presence call agrees at 81.6% of 250,000 sampled centroids. 86.2% of abstained centroids are also no-crop in WorldCereal, and 75.5% of classified centroids are also crop. Of the 71,527 centroids the 2021 map calls cereal, 62.5% are `wintercereals` in WorldCereal. The 2024 map, three seasons later, agrees at 76.1% and 44.3% of its cereal centroids are `wintercereals`. Some of that lower agreement is real change in what was grown. WorldCereal is an independent product rather than ground truth, so this does not establish which product is right where they differ.
+WorldCereal 2021 matches the 2021 season, so the presence comparison is reported for the 2021 map. Against WorldCereal's `temporarycrops` layer, the 2021 map's classified-versus-abstained presence call agrees at 81.6% of 250,000 sampled centroids. 86.2% of abstained centroids are also no-crop in WorldCereal, and 75.5% of classified centroids are also crop. Of the 71,527 centroids the 2021 map calls cereal, 62.5% are `wintercereals` in WorldCereal. A further 11.9% are `temporarycrops` but not `wintercereals`, and 25.6% are not crop in WorldCereal. WorldCereal also marks 32.5% of canola centroids and 36.6% of legume centroids as `wintercereals`. Note this means that layer does not separate cereals from other winter crops, so it checks winter cropping rather than the cereal class. The 2024 map, three seasons later, agrees at 76.1% and 44.3% of its cereal centroids are `wintercereals`. Some of that lower agreement is real change in what was grown. WorldCereal is an independent product rather than ground truth, so this does not establish which product is right where they differ.
 
 Against NLUM, the median oilseed probability at canola centroids is 8.5 times the median at abstained centroids. The cereal ratio at cereal centroids is 1.5 and the legume ratio at legume centroids is 1.0. NLUM therefore rates the map's canola and cereal polygons as more probable for those commodities than abstained land, but not its legume polygons. NLUM's grazing layer supports the presence-gate reading from an unrelated source. The median grazing probability is 60.7% at abstained centroids against 16.9% at classified centroids. Abstained land is therefore concentrated on land NLUM rates as probable grazing country.
 
 ## Yield
 
-The cereal yield model reaches a spatial-transfer root-mean-square error of 1.16 t/ha, 29% of the 3.97 t/ha median trial yield (Table 7, Fig. 6). The legume model reaches 0.84 t/ha, 43% of the 1.93 t/ha median. On the temporal split the year-and-state baseline collapses to a state-only model, because the test seasons are unseen. The satellite features still reach an R² of 0.49 for cereals and 0.43 for legumes. The ABS calibration factors were fitted on 2022. They reproduced the ABS implied yield within XXX% in 2023 and XXX% in 2024 for cereals, and within XXX% and XXX% for legumes.
+The cereal yield model reaches a spatial-transfer root-mean-square error of 1.21 t/ha, 30% of the 3.97 t/ha median trial yield (Table 7, Fig. 6). On the temporal split the year-and-state baseline collapses to a state-only model, because the test seasons are unseen. The satellite features still reach an R² of 0.47. The ABS calibration factor was fitted on 2022. It reproduced the ABS implied yield within 18.1% in 2023 and 3.1% in 2024.
 
-**Table 7.** Yield models before calibration. Cereal pools wheat, barley and oat. Legume pools chickpea, faba bean, field pea, lentil and lupin.
+**Table 7.** Cereal yield model before calibration, on the 51 features of NDVI, NDYI and CFI. Cereal pools wheat, barley and oat.
 
-| Crop | Split | Features | n | R² | RMSE (t/ha) |
-|---|---|---|---|---|---|
-| Cereal | Temporal (train 2022 or earlier, test 2023-24) | Year and state baseline | 279 | -0.643 | 2.111 |
-| | | Satellite features | 279 | 0.486 | 1.181 |
-| | | Satellite, year and state | 279 | 0.501 | 1.163 |
-| | Spatial (five-fold GroupKFold on site) | Year and state baseline | 1,119 | 0.294 | 1.473 |
-| | | Satellite features | 1,119 | 0.564 | 1.157 |
-| | | Satellite, year and state | 1,119 | 0.566 | 1.154 |
-| Legume | Temporal | Year and state baseline | 109 | -0.518 | 1.170 |
-| | | Satellite features | 109 | 0.426 | 0.720 |
-| | | Satellite, year and state | 109 | 0.402 | 0.734 |
-| | Spatial | Year and state baseline | 490 | 0.133 | 1.056 |
-| | | Satellite features | 490 | 0.458 | 0.835 |
-| | | Satellite, year and state | 490 | 0.451 | 0.840 |
+| Split | Features | n | R² | RMSE (t/ha) |
+|---|---|---|---|---|
+| Temporal (train 2022 or earlier, test 2023-24) | Year and state baseline | 279 | -0.643 | 2.111 |
+| | Satellite features | 279 | 0.471 | 1.197 |
+| | Satellite, year and state | 279 | 0.486 | 1.181 |
+| Spatial (five-fold GroupKFold on site) | Year and state baseline | 1,119 | 0.294 | 1.473 |
+| | Satellite features | 1,119 | 0.526 | 1.207 |
+| | Satellite, year and state | 1,119 | 0.577 | 1.140 |
 
 ## National multi-year maps
 
@@ -261,7 +255,7 @@ Every polygon carries either a class or an abstain reason, together with `ndvi_a
 
 Users computing absolute crop area should expect the map to call about 1.10 times the area ABS records as sown, unless they filter as above. The excess sits in cereal and legume rather than canola. Composition estimates that rest on canola are therefore the most directly validated use of the map.
 
-Yield users should read both yield columns. `yield_tha` reflects trial management, which out-yields commercial fields, and `yield_tha_calibrated` applies a single national factor per crop group checked against ABS at state level only. The calibrated column is indicative at field scale, not exact. The legume estimate pools five species whose trial yields differ two-fold (median 1.5 t/ha for chickpea against 3.1 t/ha for faba bean), and the map does not resolve which species a polygon grew. No canola yield is provided. Canola yield needs Sentinel-1 backscatter to beat a year-and-state mean (Methods), and Sentinel-1 is not part of the pipeline.
+Yield users should read both yield columns. `yield_tha` reflects trial management, which out-yields commercial fields, and `yield_tha_calibrated` applies a single national factor checked against ABS at national level only. The calibrated column is indicative at field scale, not exact. No legume or canola yield is provided. A legume model does beat a year-and-state mean, but the map does not resolve legumes to species, so legume yield is held for a future release (Methods). Canola yield needs Sentinel-1 backscatter to beat a year-and-state mean (Methods), and Sentinel-1 is not part of the pipeline.
 
 The legume class is mapped at 16.1% of classified area against an ABS share of 8.9%, and the cause is not established. Users relying on the legume class should weight it accordingly against the cereal and canola classes.
 
@@ -279,7 +273,7 @@ The annual national maps and the consensus field layer described in Data Records
 
 # Code Availability
 
-The pipeline code (segmentation, labelling, classification, abstention, yield calibration, multi-year consensus and validation scripts) contains no site-level records and is released at XXX. The classifier (`group3_map_sharma6.joblib`) and the two yield models (`cereal_yield.joblib` and `legume_yield.joblib`) used to produce the released data are included in the same repository.
+The pipeline code (segmentation, labelling, classification, abstention, yield calibration, multi-year consensus and validation scripts) contains no site-level records and is released at XXX. The classifier (`group3_map_sharma6.joblib`) and the cereal yield model (`cereal_yield.joblib`) used to produce the released data are included in the same repository.
 
 # Author Contributions
 

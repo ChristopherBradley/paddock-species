@@ -18,12 +18,12 @@ submission packages. All of it is in git history if it is ever wanted back.
 
 ## Figures
 
-Numbering in the draft: 1 pipeline, 2 study area, 3 national map, 4 confusion matrices, 5 ABS validation, 6 yield (cereal and legume), 7 national multi-year. The gate trade-off figure is dropped. The files in `output/figures/` still carry the old numbers and most need regenerating from the final map (`COMMENT_RESPONSES.md`, Figures).
+Seven figures in `output/figures/`, file names numbered as in the draft (`Fig01_pipeline_example` to `Fig07_multiyear`), all rebuilt on 2026-09-14 from the final 9 km products. Captions are in `output/figures/FIGURE_CAPTIONS.md` and sources in `FIGURE_MANIFEST.md`.
 
 ## Before submission
 
 1. Finish the 2017-2023 and 2025 national runs and the consensus layer, then fill every XXX.
-2. Regenerate Figs 2-5 and 7 from the final products.
+2. Decide whether polygons merged across a tile boundary should get a yield (they carry none, 16% of cereal polygons in 2024).
 3. Deposit the data and code and add the DOIs.
 4. Confirm the flagged citations.
 5. Re-run `paper-covert` to rebuild the LaTeX/PDF/DOCX submission package from this draft.

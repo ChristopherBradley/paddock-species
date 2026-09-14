@@ -1,67 +1,57 @@
 #!/usr/bin/env python3
-"""Fig 5 — ABS composition validation and the area-inflation decomposition.
+"""Fig 5 -- The final 2024 map against ABS sown area, per SA2.
 
-Panel (a): mapped vs ABS crop-share composition across the 6 well-covered SA2-years
-(canola highlighted), from output/ABS_COMPARISON_NATIONAL.md / ABS_COMPARISON_100km.md.
-Panel (b): ABS / diluted / mapped / absorbed decomposition by class, from
-output/ABS_COMPARISON_100km.md "The share deficit and the area over-call are one result".
-
-Numbers are copied verbatim from those already-validated report files (aggregate only,
-no site-level records) — do not edit without updating the source report first.
+Both panels use the 151 SA2s at least 50% covered by the 9 km tiles, parsed from
+output/ABS_COMPARISON_NATIONAL_2024_9km.md. (a) Canola share of classified crop area, mapped
+against ABS. (b) Share of the covered land the map calls crop against the share ABS records as
+sown, where a point above the 1:1 line is an area over-call. Aggregate statistics only.
 """
-import os
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-OUTDIR = "/home/147/cb8590/Projects/paddock-species/output/figures"
-COLORS = {"Canola": "#f2c200", "Cereal": "#c98b52", "Legume": "#4f9d4f"}
+from _style import CLASS_COLORS, save
+from _abs_report import read_abs_report
 
-# Panel (a): mapped vs ABS share, medians over the 6 well-covered SA2-years
-# (ABS_COMPARISON_100km.md, "Cereal and legume shares")
-classes = ["Canola", "Cereal", "Legume"]
-mapped = [23.4, 70.0, 7.2]
-abs_ref = [36.2, 59.6, 3.5]
+YEAR = 2024
+share, area = read_abs_report(YEAR)
+share = share[share["cover"] >= 50]
+area = area[area["cover"] >= 50]
+assert len(share) == len(area) == 151, (len(share), len(area))
+r = np.corrcoef(share["canola_map"], share["canola_abs"])[0, 1]
+ratio = area["ratio"].median()
 
-# Panel (b): ABS / diluted / mapped / absorbed decomposition (ABS_COMPARISON_100km.md)
-diluted = [22.9, 37.6, 2.2]
-absorbed = [0.6, 32.4, 5.0]
-
-fig, axes = plt.subplots(1, 2, figsize=(8.4, 4.0))
+fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.5))
 
 ax = axes[0]
-x = np.arange(len(classes))
-w = 0.35
-ax.bar(x - w / 2, mapped, w, label="Mapped", color=[COLORS[c] for c in classes], alpha=0.9)
-ax.bar(x + w / 2, abs_ref, w, label="ABS", color=[COLORS[c] for c in classes], alpha=0.4,
-       hatch="//", edgecolor="white")
-ax.set_xticks(x)
-ax.set_xticklabels(classes)
-ax.set_ylabel("share of crop-classified area (%)")
-ax.set_title("(a) Mapped vs. ABS composition\n(6 well-covered SA2-years, median)")
-ax.legend(frameon=False, fontsize=8)
-ax.spines[["top", "right"]].set_visible(False)
+lim = 60
+ax.plot([0, lim], [0, lim], color="#666666", linewidth=0.8, linestyle="--", zorder=1)
+ax.scatter(share["canola_abs"], share["canola_map"], s=12, color=CLASS_COLORS["Canola"],
+           edgecolor="#7a5c00", linewidth=0.4, zorder=2)
+ax.set_xlim(0, lim)
+ax.set_ylim(0, lim)
+ax.set_xlabel("ABS canola share of crop area (%)")
+ax.set_ylabel("Mapped canola share of classified area (%)")
+ax.text(0.04, 0.95, f"r = {r:.2f}, n = {len(share)}", transform=ax.transAxes, va="top")
+ax.set_title("(a)", loc="left", fontweight="bold")
 
 ax = axes[1]
-bottom = np.zeros(len(classes))
-ax.bar(classes, diluted, label="diluted (ABS / over-call)", color=[COLORS[c] for c in classes],
-       alpha=0.9)
-ax.bar(classes, absorbed, bottom=diluted, label="absorbed (excess land)",
-       color=[COLORS[c] for c in classes], alpha=0.35, hatch="xx", edgecolor="white")
-for i, c in enumerate(classes):
-    ax.text(i, diluted[i] + absorbed[i] + 0.8, f"+{absorbed[i]:.1f}", ha="center", fontsize=8)
-ax.set_ylabel("share of mapped area (%)")
-ax.set_title("(b) Area over-call by class\n(median ratio 1.59x, 100 km test)")
-ax.legend(frameon=False, fontsize=8, loc="upper left")
-ax.spines[["top", "right"]].set_visible(False)
+lim = max(area["crop_share_abs"].max(), area["crop_share_map"].max()) * 1.05
+ax.plot([0, lim], [0, lim], color="#666666", linewidth=0.8, linestyle="--", zorder=1)
+ax.scatter(area["crop_share_abs"], area["crop_share_map"], s=12, color=CLASS_COLORS["Cereal"],
+           edgecolor="#3d2f12", linewidth=0.4, zorder=2)
+ax.set_xlim(0, lim)
+ax.set_ylim(0, lim)
+ax.set_xlabel("ABS sown share of covered land (%)")
+ax.set_ylabel("Mapped crop share of covered land (%)")
+ax.text(0.04, 0.95, f"median ratio {ratio:.2f}, n = {len(area)}", transform=ax.transAxes, va="top")
+ax.set_title("(b)", loc="left", fontweight="bold")
 
-fig.suptitle("ABS validation: composition matches for Canola; the area over-call is a\n"
-             "Cereal/Legume presence problem, not a classification problem", fontsize=10)
-fig.tight_layout(rect=[0, 0, 1, 0.88])
+for ax in axes:
+    ax.set_aspect("equal")
+    ax.spines[["top", "right"]].set_visible(False)
 
-os.makedirs(OUTDIR, exist_ok=True)
-for ext in ("png", "pdf"):
-    fig.savefig(os.path.join(OUTDIR, f"Fig05_abs_validation.{ext}"), dpi=300)
-plt.close(fig)
-print("-> Fig05_abs_validation.png/.pdf")
+fig.tight_layout()
+save(fig, "Fig05_abs_validation")
+print(f"-> Fig05_abs_validation: r {r:.3f}, median area ratio {ratio:.3f}, n {len(share)}")

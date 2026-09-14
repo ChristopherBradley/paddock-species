@@ -4,6 +4,16 @@ Every square bracket the user has left on `MANUSCRIPT_DRAFT.md` is listed here w
 or the answer. The draft itself carries no square brackets. `XXX` marks a value still pending;
 the outstanding list is at the very bottom.
 
+# Round 4 — comments on the 2026-09-13 draft (answered 2026-09-14)
+
+| Comment | Response |
+|---|---|
+| Data sources: "Can you find my old version of this sentence (the last human version? I don't like this version)" | Your last version is in the "Human edits #4" commit (2beb98c): "This is an updated version of the same dataset described by Newman & Furbank (XXX), used with permission from the GRDC as per Newman and Furbank (XXX)." Restored word for word, with the two XXX filled as 2021. The reference entry was already in the list. |
+| Yield estimation (asked in chat): did the latest run include legume yields? | No. `run_national.sh` passes only `--yield-model models/cereal_yield.joblib`, no `legume_yield.joblib` was ever fitted, and a query of the 2017, 2024 and 2025 final GeoPackages finds a yield on 0 of their legume polygons. The released cereal model is also the 51-feature model on NDVI, NDYI and CFI, not the 153-feature one. The draft now follows your option B from round 3 section 2: your "Human edits #4" yield paragraph with its two fixes, cereal-only Data Records, Table 7 and Code Availability, the 0.6248 factor with its 18.1% and 3.1% checks in place of XXX, and your legume sentence in Usage Notes. Fig. 6 shows the released cereal model and the calibration check. |
+| WorldCereal: "does this mean the other 13% are temporarycrops?" | No. The 13% looks like 75.5% minus 62.5%, but 75.5% is over all classified centroids. Re-sampling the same 250,000 centroids (seed 0, reproducing 71,527 and 44,709) splits the 2021 cereal centroids into 62.1% `temporarycrops` and `wintercereals`, 11.9% `temporarycrops` only, 25.6% neither and 0.4% `wintercereals` only. WorldCereal also puts 32.5% of canola and 36.6% of legume centroids in `wintercereals`, so that layer checks winter cropping rather than cereals. Both points are now sentences in the draft. |
+| Table 3 (asked in chat): add our predicted areas | Added a Mapped area column: national classified area per group, summed over the state rows of `MULTIYEAR_NATIONAL_SUMMARY.md`. The totals match Table 1 (19.21, 17.10 and 19.58 M ha) and Table 6's 19,575,177 ha for 2024. The caption says the mapped area covers the tiles only. |
+| (found while checking) Cereal yield coverage | Yield is null on every cereal polygon merged across a tile boundary (`boundary_action` of `union`): 45,883 of 289,524 cereal polygons in 2024 (16%). No other cereal polygon lacks one. The draft said "every classified cereal polygon", and now says so in Methods and Data Records. |
+
 ---
 
 # Round 3 — comments on the 2026-09-12 draft (answered 2026-09-12)
@@ -254,7 +264,6 @@ problem. Your call.
 Values the draft marks `XXX`:
 
 - Consensus-layer count and every multi-year number (Table 8, Technical Validation, Abstract): the 2017-2023 and 2025 runs.
-- Legume yield calibration factor and its 2023 and 2024 checks, and the cereal factor and checks if the cereal model is refitted on the nine indices (section 3).
 - Dataset DOI and repository, code repository, GRDC request form URL, Earth Engine asset path.
 - ABARES (2025) report URL, and the figure itself confirmed against the ABARES page.
 - GRDC NVT protocols citation (the protocols page returns 403 from gadi).
@@ -263,7 +272,6 @@ Values the draft marks `XXX`:
 Also open, not marked `XXX`:
 
 - The 1.10 sentences in the Abstract and Usage Notes (section 6).
-- Fig. 6 (yield summary) needs regenerating with the legume block if legume yield stays in.
 - Table 8's 2024 shares (15.4 / 66.6 / 17.9) do not quite match Table 5 (15.4 / 66.7 / 18.0). Table 5 is the 151-SA2 footprint and Table 8 is national, so they need not agree, but `NATIONAL_2024_9KM_RESULTS.md` gives the national legume share as 18.0, not 17.9.
 - Segmentation still carries `{TODO: John Burley to update this section}`, and the CFI equation still wants a manual check against Tian et al. (2022).
 - The Newman and Furbank wording, before GRDC review (section 4).
@@ -454,18 +462,19 @@ Mapped to CRediT terms: ideas = conceptualisation, coding = software, writing = 
 
 ## Figures
 
-Renumbered so first mentions run in order and the gate figure is dropped:
+Renumbered so first mentions run in order, and rebuilt on 2026-09-14 from the final 9 km products (`output/figures/FIGURE_MANIFEST.md`):
 
-| New | Old file | Note |
+| Fig. | File | Source |
 |---|---|---|
-| Fig. 1 | Fig01_hero | unchanged |
-| Fig. 2 | Fig02_study_area | regenerate with the 9 km tiles and 151 SA2s |
-| Fig. 3 | Fig04_national_map | regenerate from the final map |
-| Fig. 4 | Fig03_confusion_matrices | regenerate for the adopted classifier |
-| Fig. 5 | Fig05_abs_validation | regenerate from the final ABS report |
-| Fig. 6 | Fig08_yield_summary | unchanged numbers |
-| Fig. 7 | Fig07_multiyear_regional | becomes the national multi-year figure once the runs finish |
-| dropped | Fig06_gate_tradeoff | gate experiment removed from the paper |
+| 1 | Fig01_pipeline_example | one 9 km tile of the final 2024 map |
+| 2 | Fig02_study_area | 15,968 tiles and 151 SA2s |
+| 3 | Fig03_national_map | final 2024 map, 3 km grid |
+| 4 | Fig04_confusion_matrices | nine-index classifier (0.890 / 0.892) |
+| 5 | Fig05_abs_validation | 2024 9 km ABS comparison |
+| 6 | Fig06_yield | released 51-feature cereal yield model and its calibration |
+| 7 | Fig07_multiyear | ABARES by season and consensus crop sequences |
+
+The gate trade-off figure was dropped with the gate experiment.
 
 ## Still outstanding, as of the end of round 2
 

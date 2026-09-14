@@ -1,66 +1,41 @@
-# Figure Captions — paddock-species
+# Figure captions, Scientific Data draft
 
-Manuscript-ready, self-contained captions. Numbers are copied from the source files named in
-`FIGURE_MANIFEST.md`; none are invented. CRS given for every map (project default: GDA94 /
-Australian Albers, EPSG:3577).
+Numbered as in `output/manuscript_scidata/MANUSCRIPT_DRAFT.md`. Every number is printed by the
+figure's script from its source file (`FIGURE_MANIFEST.md`). All maps are in EPSG:3577
+(GDA94 / Australian Albers).
 
-**Figure 1.** Pipeline overview and example output. Sentinel-2 time series drive both
-SAM-based paddock segmentation and a 3-class spectral-index classifier; a presence gate
-determines whether a segmented paddock is classified at all, and a calibrated model attributes
-Cereal yield to classified paddocks. (a) Six-stage pipeline schematic. (b) Real classified
-output over a 12km x 12km window in the Riverina, NSW (EPSG:3577), 2024 layer of the
-nine-year regional consensus product (`map100/consensus_crops.gpkg`); 361 polygons — 219
-Cereal, 48 Canola, 12 Legume, 82 unclassified (abstained), shown in grey rather than left
-blank.
+**Figure 1.** Pipeline overview and an example of the released map. (a) Stages of the pipeline,
+in the order described in Methods. (b) One 9 km tile of the 2024 map in the Riverina, New South
+Wales (147.15°E, 34.77°S). The tile holds 161 field polygons clipped to its extent: 102 cereal,
+22 canola, 18 legume and 19 not classified.
 
-**Figure 2.** Study area. National extent of 2024 mapped tiles (grey; `national2024/aois.csv`,
-99,465 tile centres), the 100km x 100km Riverina, NSW block used for the nine-year (2017-2025)
-regional test (red outline), and the SA2s used for ABS composition validation (coloured by
-state; EPSG:3577). 133 SA2s shown — the >=50%-covered subset re-derived from
-`ABS_COMPARISON_NATIONAL.md`'s own published per-SA2 cover table; see
-`FIGURE_MANIFEST.md` for a one-off-from-132 rounding note.
+**Figure 2.** Study area. Grey cells are the 15,968 tiles of 9 km mapped in every season from
+2017 to 2025. Orange outlines are the 151 SA2s at least 50% covered by the tiles, which were used
+for the comparison with ABS sown area.
 
-**Figure 3.** Classifier confusion matrices, "reviewed" arm, n=543 fixed test paddocks for
-both splits (`GROUP3_reviewed.md`). (a) Temporal transfer (train <=2022, test 2023-24):
-macro F1 0.821. (b) Spatial transfer (5-fold GroupKFold on site): macro F1 0.823. Legume is
-the floor in both splits (recall 73% temporal, 70% spatial), driven by Cereal leaking into
-Legume (23/109 and 24/109 true Legume paddocks predicted Cereal) rather than the reverse.
+**Figure 3.** The 2024 national map of 1,010,627 field polygons on a 3 km grid. Each cell shows
+the most common class among its classified polygons. Grey cells hold polygons of which none were
+classified. Individual fields are smaller than one printed cell at this scale.
 
-**Figure 4.** The national 2024 crop-species map. 1,346,582 segmented paddock polygons
-(`national2024/national_2024_crops.gpkg`, EPSG:3577), rasterised to a 3km majority-class grid
-for legibility at national extent (individual paddocks are far smaller than one printed pixel
-at this scale — this is a density/majority visualisation, not the polygon layer itself).
-Classified polygons coloured by predicted class: Cereal 32.9% (443,008), Legume 8.9%
-(119,578), Canola 6.5% (88,180); unclassified polygons shown in grey (Abstained, 51.7%,
-695,816) rather than left blank, carrying one of four abstain reasons (`area_below_min`,
-`no_crop_signal`, `unsegmented_blob`, `too_few_observations` — full breakdown in the source
-script). Percentages are by polygon count, not by area; the area-weighted abstain rate
-reported elsewhere (66%, `ABS_COMPARISON_NATIONAL.md`) is not the same quantity.
+**Figure 4.** Confusion matrices of the classifier on the 543 fixed test trials sown in 2023 and
+2024. (a) Temporal transfer, trained on trials sown in 2022 or earlier, macro F1 0.890. (b)
+Spatial transfer, five-fold GroupKFold grouped by trial site, macro F1 0.892. Each cell gives
+the number of trials and the percentage of that row's crop group.
 
-**Figure 5.** ABS validation: composition and area-inflation decomposition. (a) Mapped vs.
-ABS crop-share composition (Canola, Cereal, Legume), medians over the well-covered SA2-years
-(`ABS_COMPARISON_100km.md`). (b) Decomposition of the area over-call by class — ABS share,
-the diluted share a perfect classifier would report given the measured over-call, and the
-absorbed excess — showing the over-call sits almost entirely in Cereal and Legume, not Canola.
+**Figure 5.** The 2024 map against ABS sown area in the 151 SA2s at least 50% covered by the
+tiles. (a) Mapped canola share of classified area against the ABS canola share of crop area
+(r = 0.76). (b) Share of the covered land the map classifies as crop against the share ABS
+records as sown (median ratio 1.10). Dashed lines mark 1:1.
 
-**Figure 6.** Presence-gate trade-off. Stacked presence recall (amplitude gate AND
-presence-shape gate both applied) by crop, across four gate configurations
-(`PHENOLOGY_GATE.md`). The shipped (baseline) configuration trades Canola recall (94.5% ->
-78.3%) for no change in Cereal/Legume recall relative to amplitude-only; two-pass gating
-(Canola exempted from the shape gate) restores Canola to 94.5% at no cost to the other
-classes but is not yet validated against the ABS area ratio (§16, `PAPER_PLAN.md`).
+**Figure 6.** The released cereal yield model, on the 51 features of NDVI, NDYI and CFI. (a) R²
+before calibration by feature set, for temporal transfer (pale, trained on trials sown in 2022 or
+earlier and tested on 2023-2024) and spatial transfer (dark, five-fold GroupKFold grouped by trial
+site), 1,119 trials. On the temporal split the year and state baseline reduces to state alone,
+because the test seasons are not in the training data. (b) The NVT cereal median multiplied by the
+calibration factor of 0.6248, fitted on 2022, against the ABS implied yield. Labels give the
+difference from ABS in the two check years.
 
-**Figure 7.** Multi-year regional evidence, with a reserved national panel. (a) Year-by-year
-classified share and mean `ndvi_amp`, 2017-2025, 100km Riverina box (`ABS_COMPARISON_100km.md`);
-2017 and 2018 (red) are flagged as structurally weaker years, attributed to Sentinel-2B's
-mid-year operational start and a genuine drought respectively. (b) **[PENDING: E8]** — the
-equivalent national series is reserved but intentionally left blank pending the national
-2017-2025 multi-year run; do not read panel (b) as a null result.
-
-**Figure 8.** Cereal yield model performance and ABS calibration. Aggregate-only by design —
-no per-trial predicted-vs-actual scatter is shown, since each point would be a single NVT
-trial record covered by the GRDC NDA (`CLAUDE.md`). (a) R² by model arm (year+state baseline,
-satellite features, satellite+year/state) under temporal transfer (train <=2022, test 2023-24)
-and spatial transfer (5-fold GroupKFold on site). (b) Calibration check: NVT-median-factor
-(0.6248) calibrated yield vs. ABS-implied yield, fit on 2022 only and checked on 2023-24
-(+3.1% / +18.1% error).
+**Figure 7.** The nine national maps. (a) Mapped classified area and ABARES sown area by crop
+group from 2017 to 2025, summed over the states with ABARES figures. (b) Class in the following
+season for consensus fields classified in two consecutive seasons, over 1,448,724 season pairs.
+Each row sums to 100%.
