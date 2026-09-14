@@ -83,7 +83,7 @@ Finally, the map itself was scored at the 533 fixed test trials from 2023 and 20
 
 ## Multi-year processing
 
-The pipeline above was applied to every season from 2017 to 2025 on the same 15,968-tile grid. Polygons were matched between seasons where their IoU was at least 0.5. A consensus layer was built from fields found in at least five of the nine seasons. The outline was taken from the season in which the field was largest. Each consensus field carries the crop group and confidence of its matched polygon in every season. The same 5-300 ha filter as the annual maps applies. The ABS comparison above was repeated for 2022 and 2023, the other seasons with SA2 sown-area statistics. Mapped state totals were compared with ABARES sown area for all nine seasons, excluding figures still flagged as forecasts. Crop sequences were counted on consensus fields classified in consecutive seasons.
+The pipeline above was applied to every season from 2017 to 2025 on the same 15,968-tile grid. Polygons were matched between seasons where their IoU was at least 0.5. A consensus layer was built from fields found in at least five of the nine seasons. The outline was taken from the season in which the field was largest. Each consensus field carries the crop group and confidence of its matched polygon in every season. The same 5-300 ha filter as the annual maps applies. The ABS comparison above was repeated for 2022 and 2023, the other seasons with SA2 sown-area statistics. Mapped national and state totals were compared with ABARES sown area for all nine seasons, excluding figures still flagged as forecasts. National totals were also compared with ABS sown area for 2022 to 2024. Crop sequences were counted on consensus fields classified in consecutive seasons.
 
 ---
 
@@ -164,15 +164,15 @@ Neither ABS nor ABARES is ground truth. The two agencies' national sown-area fig
 
 | Year | Class | ABS area (ha) | ABARES area (ha) | ABS/ABARES ratio | Mapped area (ha) |
 |---|---|---|---|---|---|
-| 2022 | Canola | 4,356,211 | 3,900,000 | 1.12 | 3,347,333 |
-| 2022 | Cereal | 16,732,981 | 17,229,002 | 0.97 | 11,938,649 |
-| 2022 | Legume | 1,849,231 | 2,154,200 | 0.86 | 3,925,186 |
-| 2023 | Canola | 3,714,767 | 3,507,000 | 1.06 | 2,885,332 |
-| 2023 | Cereal | 14,508,085 | 16,633,296 | 0.87 | 11,857,087 |
-| 2023 | Legume | 1,697,392 | 2,250,103 | 0.75 | 2,361,025 |
-| 2024 | Canola | 3,671,196 | 3,438,500 | 1.07 | 3,021,193 |
-| 2024 | Cereal | 17,627,545 | 17,733,000 | 0.99 | 13,044,543 |
-| 2024 | Legume | 3,340,448 | 3,183,800 | 1.05 | 3,509,441 |
+| 2022 | Canola | 4,356,211 | 3,900,000 | 1.12 | 3,347,759 |
+| 2022 | Cereal | 16,732,981 | 17,229,002 | 0.97 | 11,938,887 |
+| 2022 | Legume | 1,849,231 | 2,154,200 | 0.86 | 3,925,330 |
+| 2023 | Canola | 3,714,767 | 3,507,000 | 1.06 | 2,885,634 |
+| 2023 | Cereal | 14,508,085 | 16,633,296 | 0.87 | 11,857,190 |
+| 2023 | Legume | 1,697,392 | 2,250,103 | 0.75 | 2,361,062 |
+| 2024 | Canola | 3,671,196 | 3,438,500 | 1.07 | 3,021,304 |
+| 2024 | Cereal | 17,627,545 | 17,733,000 | 0.99 | 13,045,082 |
+| 2024 | Legume | 3,340,448 | 3,183,800 | 1.05 | 3,509,841 |
 
 Across the 151 well-covered SA2s, the mapped canola share of crop area tracks the ABS share (Fig. 5). The correlation is r = 0.76 and the median absolute error in canola share is 4.3%. The mapped area of all three classes combined, however, is larger than the sown area ABS records. The median ratio of mapped crop area to ABS sown area over the same SA2s is 1.10.
 
@@ -231,21 +231,11 @@ The cereal yield model reaches a spatial-transfer root-mean-square error of 1.21
 
 ## National multi-year maps
 
-Table 8 summarises the nine seasons. Classified share ranged from 25.0% (2017) to 45.9% (2025). Against ABS at SA2, mapped canola composition gave r = 0.79, 0.72 and 0.76 for 2022, 2023 and 2024. The median absolute error in canola share was 7.0%, 7.1% and 4.3%. The area ratio was 1.12, 1.21 and 1.10. Against ABARES state totals, the median absolute error of mapped canola area was 41.6% over 54 state-seasons. The state totals are lower than ABARES in every season, at 0.62 to 0.85 of the ABARES area for the three groups combined. Unlike the SA2 comparison, a state total includes cropland outside the tile grid and polygons that abstained. The median IoU between a field's polygons in consecutive seasons was 0.93. A consensus field was found in a median of seven of the nine seasons. Of consensus fields classified in two consecutive seasons, 54.2% changed class. Canola was followed by cereal in 81.0% of cases and by canola in 10.2% (Fig. 7). Canola is normally grown as a break crop between cereals. Note this means a high rate of repeated canola would point to classification error rather than agronomy. The 2025 season has no ABS figures, so it is scored against ABARES only. The 2017 map has 1,257,653 polygons, and the median tile holds 1.24 times its polygon count in the other seasons. Its median polygon had 20 clear observations, against 35 to 48 in every other season. Note this means 2017 fields are more fragmented, and its field counts are less comparable with later seasons.
+Fig. 7 summarises the nine seasons. Classified share ranged from 25.0% (2017) to 45.9% (2025) of polygons (Table 1). Against ABS at SA2, mapped canola composition gave r = 0.79, 0.72 and 0.76 for 2022, 2023 and 2024. The median absolute error in canola share was 7.0%, 7.1% and 4.3%. The median area ratio over those SA2s was 1.12, 1.21 and 1.10.
 
-**Table 8.** National maps by season. ABS SA2 statistics exist for 2022-2024 only.
+Nationally, the mapped classified area is lower than ABARES in every season, at 0.62 to 0.85 of the ABARES area for the three groups combined (Fig. 7a). Most of the shortfall is cereal, at 0.56 to 0.78 of ABARES and 0.71 to 0.82 of ABS. Canola is 0.61 to 1.05 of ABARES and 0.77 to 0.82 of ABS. Legume is above ABARES in seven of the nine seasons and above ABS in all three, at up to 1.82 and 2.12 times respectively. Unlike the SA2 comparison, a national total includes cropland outside the tile grid and polygons that abstained. In 2024 the abstained polygons cover 13.4 M ha of the tiles, 4.6 M ha of it as `unsegmented_blob`. Against ABARES state totals, the median absolute error of mapped canola area was 41.6% over 54 state-seasons. The 2025 season has no ABS figures, so it is scored against ABARES only.
 
-| Season | Classified (%) | Canola / cereal / legume share (%) | ABS canola r | Area ratio | ABARES state canola MAE (%) |
-|---|---:|---|---:|---:|---:|
-| 2017 | 25.0 | 15.0 / 66.7 / 18.3 | - | - | 43.5 |
-| 2018 | 29.1 | 16.0 / 65.2 / 18.8 | - | - | 69.5 |
-| 2019 | 35.4 | 14.1 / 74.2 / 11.7 | - | - | 101.4 |
-| 2020 | 43.0 | 11.8 / 74.9 / 13.4 | - | - | 40.9 |
-| 2021 | 43.5 | 15.4 / 65.5 / 19.1 | - | - | 31.9 |
-| 2022 | 43.6 | 17.4 / 62.1 / 20.4 | 0.79 | 1.12 | 35.9 |
-| 2023 | 38.2 | 16.9 / 69.3 / 13.8 | 0.72 | 1.21 | 50.6 |
-| 2024 | 42.5 | 15.4 / 66.6 / 17.9 | 0.76 | 1.10 | 17.8 |
-| 2025 | 45.9 | 15.0 / 62.8 / 22.2 | - | - | 37.4 |
+The median IoU between a field's polygons in consecutive seasons was 0.93. A consensus field was found in a median of seven of the nine seasons. Of consensus fields classified in two consecutive seasons, 54.2% changed class. Canola was followed by cereal in 81.0% of cases and by canola in 10.2% (Fig. 7b). Canola is normally grown as a break crop between cereals. Note this means a high rate of repeated canola would point to classification error rather than agronomy. The 2017 map has 1,257,653 polygons, and the median tile holds 1.24 times its polygon count in the other seasons. Its median polygon had 20 clear observations, against 35 to 48 in every other season. Note this means 2017 fields are more fragmented, and its field counts are less comparable with later seasons.
 
 ---
 
@@ -259,7 +249,7 @@ Yield users should read both yield columns. `yield_tha` reflects trial managemen
 
 The legume class is mapped at 16.1% of classified area against an ABS share of 8.9%, and the cause is not established. Users relying on the legume class should weight it accordingly against the cereal and canola classes.
 
-Polygons marked `unsegmented_blob` are SAM's main failure mode, ground where several fields were returned as one shape. They carry no class and cannot be recovered from this release without a second segmentation pass. In 2024 they number 9,293 polygons covering 4.5 M ha.
+Polygons marked `unsegmented_blob` are SAM's main failure mode, ground where several fields were returned as one shape. They carry no class and cannot be recovered from this release without a second segmentation pass. In 2024 they number 9,293 polygons covering 4.6 M ha.
 
 The 2024 map can also be viewed and queried in Google Earth Engine as a public asset (XXX asset path). A viewer script is in the code repository.
 

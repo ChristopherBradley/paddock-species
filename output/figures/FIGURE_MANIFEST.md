@@ -25,7 +25,7 @@ polygons), so a changed report fails loudly instead of plotting stale values.
 | 4 | `Fig04_confusion_matrices` | `GROUP3_MODEL_shipped_plus_sharma6.md` | Table 2, macro F1 0.890 / 0.892 |
 | 5 | `Fig05_abs_validation` | `ABS_COMPARISON_NATIONAL_2024_9km.md` | r 0.76, median area ratio 1.10 |
 | 6 | `Fig06_yield` | `YIELD_cereal_pooled.md`, `YIELD_CALIBRATION.md` | Table 7 R², factor 0.6248, 2023 and 2024 checks |
-| 7 | `Fig07_multiyear` | `derived/multiyear/state_vs_abares.csv`, `CONSENSUS_NATIONAL.md` | map/ABARES ratio 0.62-0.85, canola then cereal 81.0% |
+| 7 | `Fig07_multiyear` | `derived/multiyear/national_classified_area.csv` (area_ha sums of the final maps), ABARES `Australia` rows, `ABS_COMPARISON_NATIONAL_2024_9km.md`, `CONSENSUS_NATIONAL.md` | map/ABARES ratio 0.62-0.85, Table 3 ABS and mapped areas, canola then cereal 81.0% |
 
 ## Choices a reader of the figure may ask about
 

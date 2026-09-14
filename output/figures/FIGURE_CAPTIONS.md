@@ -35,7 +35,7 @@ because the test seasons are not in the training data. (b) The NVT cereal median
 calibration factor of 0.6248, fitted on 2022, against the ABS implied yield. Labels give the
 difference from ABS in the two check years.
 
-**Figure 7.** The nine national maps. (a) Mapped classified area and ABARES sown area by crop
-group from 2017 to 2025, summed over the states with ABARES figures. (b) Class in the following
-season for consensus fields classified in two consecutive seasons, over 1,448,724 season pairs.
-Each row sums to 100%.
+**Figure 7.** The nine national maps. (a) National area by crop group from 2017 to 2025: mapped
+classified area, ABARES sown area and ABS sown area for 2022 to 2024. Mapped area covers the 9 km
+tiles only and excludes polygons that abstained. (b) Class in the following season for consensus
+fields classified in two consecutive seasons, over 1,448,724 season pairs. Each row sums to 100%.
