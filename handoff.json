@@ -1,6 +1,6 @@
 {
   "stage": "MULTIYEAR_9KM_RUN_COMPLETE",
-  "updated": "2026-09-13",
+  "updated": "2026-09-14",
   "description": "National crop-type map, one year at a time, via src/paddocks/run_national.sh. See PAPER_PLAN.md E8 and output/PROJ_NOTES.md 2026-09-04 entry for full narrative context.",
   "years_done": [
     "2017",
@@ -118,5 +118,13 @@
       "Usage Notes still say the 2024 GEE asset is public; new years were uploaded private pending GRDC review."
     ],
     "why_session_died_risk": "gadi login nodes: ulimit -t 1800 (30 CPU-min per process). Resume with `claude --continue` in a new terminal."
+  },
+  "session_2026-09-14_afternoon": {
+    "google_doc": "New synced copy https://docs.google.com/document/d/16VWjPIteYVjJE1cDD7W1z62j8MGC4xVzuXx9ew_Ig-8 built from MANUSCRIPT_DRAFT.md (header notes, author line and 'AI Usage Statement?' line carried over from the earlier copy; Keywords and TODO dropped as before). The earlier copy 1x8G2xv5w-Fdn3SLDBmlGocXHFzV4DMY_saI-TOeC7AI is untouched. The Drive connector cannot edit a Doc in place: every re-sync is a new file.",
+    "union_yield_backfill": "DONE job 178931394 (1.09 SU): cereal polygons made by the tile-boundary union now carry the yield of their largest fragment with a yield, in all nine national_<y>_crops_final.gpkg (0 cereal rows without yield after), _classified/_good rebuilt, /g/data copies refreshed for 2017-2023 and 2025. Logs: derived/national<y>_9km/union_yield_backfill_<y>.csv. merge_tile_boundaries.py fixed for future runs.",
+    "open": [
+      "Earth Engine assets predate the backfill (2024 at least) and lack union yields; re-upload if wanted.",
+      "2024 final gpkgs are not in /g/data/xe2/cb8590/paddock-species-national-9km (only on scratch)."
+    ]
   }
 }

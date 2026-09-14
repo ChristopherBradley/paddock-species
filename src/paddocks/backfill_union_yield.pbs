@@ -1,0 +1,44 @@
+#!/bin/bash
+#PBS -N union_yield
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=2
+#PBS -l mem=8GB
+#PBS -l walltime=05:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# Give cereal polygons made by the tile-boundary union the yield of their largest fragment
+# (backfill_union_yield.py), then rebuild that year's _classified and _good companions from the
+# patched final file and refresh any copy already published to /g/data. One year at a time, in
+# the order given; any failure stops the job.
+#
+# SIZING. The backfill is SQLite reads plus ~46k UPDATEs (40 s on the login node for 2024). The
+# companions are ogr2ogr, which run_national.sh `classified` already runs under the 8 GB
+# orchestrator job. 8 GB on normalbw bills as 2 cores, so ask for the 2.
+
+set -euo pipefail
+export NUMPY_MADVISE_HUGEPAGE=0
+YEARS=${YEARS:-"2024 2017 2018 2019 2020 2021 2022 2023 2025"}
+D=/scratch/xe2/cb8590/paddock-species-data/derived
+GD=/g/data/xe2/cb8590/paddock-species-national-9km
+PY=/g/data/xe2/cb8590/miniconda/envs/shelterbelts/bin/python
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks
+
+for y in $YEARS; do
+    M=$D/national${y}_9km
+    echo "==== $y $(date +%T)"
+    $PY backfill_union_yield.py --final $M/national_${y}_crops_final.gpkg \
+        --fragments $M/national_${y}_crops.gpkg --log $M/union_yield_backfill_${y}.csv
+    YEAR=$y M=$M ./run_national.sh classified
+    for f in national_${y}_crops_final.gpkg national_${y}_crops_final_classified.gpkg \
+             national_${y}_crops_final_good.gpkg; do
+        if [ -s "$GD/$f" ]; then
+            cp -f "$M/$f" "$GD/$f.part" && mv -f "$GD/$f.part" "$GD/$f"
+            echo "published $GD/$f"
+        fi
+    done
+done
+echo "Done union_yield"

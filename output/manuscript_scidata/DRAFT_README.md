@@ -23,7 +23,7 @@ Seven figures in `output/figures/`, file names numbered as in the draft (`Fig01_
 ## Before submission
 
 1. Finish the 2017-2023 and 2025 national runs and the consensus layer, then fill every XXX.
-2. Decide whether polygons merged across a tile boundary should get a yield (they carry none, 16% of cereal polygons in 2024).
+2. Re-upload the Earth Engine assets if they should carry the backfilled union yields (`backfill_union_yield.pbs`).
 3. Deposit the data and code and add the DOIs.
 4. Confirm the flagged citations.
 5. Re-run `paper-covert` to rebuild the LaTeX/PDF/DOCX submission package from this draft.

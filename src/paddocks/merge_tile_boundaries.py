@@ -76,6 +76,10 @@ CLASSES = ["Canola", "Cereal", "Legume"]
 ATTR_COLS = ["stub", "poly_idx", "pred", "abstain_reason", "area_ha", "compactness", "ndvi_amp",
              "confidence", "p_canola", "p_cereal", "p_legume", "n_obs", "clear_frac",
              "treed_frac", "n_feat_present", "year"]
+# Read and carried when the input has them (predict_tile.py --yield-model). A union takes the yield of
+# its largest fragment that has one, and only when the union is classified as that model's crop.
+YIELD_COLS = ["yield_tha", "yield_tha_calibrated"]
+YIELD_CROP = "Cereal"
 PROV_COLS = [("merged_from", "TEXT"), ("merged_from_fid", "TEXT"), ("merge_n", "INTEGER"),
              ("class_conflict", "INTEGER"), ("pre_merge_classes", "TEXT"),
              ("boundary_action", "TEXT"), ("clip_ha", "REAL"), ("raster_cut_m", "REAL")]
@@ -193,7 +197,9 @@ class Lattice:
 def scan_bboxes(gpkg, layer):
     """fid + attributes + bbox for every feature, read from the GPKG header envelope."""
     con = sqlite3.connect(gpkg)
-    cur = con.execute(f"SELECT fid, {', '.join(ATTR_COLS)}, substr(geom, 1, 72) FROM {layer}")
+    have = {r[1] for r in con.execute(f"PRAGMA table_info({layer})")}
+    cols = ATTR_COLS + [c for c in YIELD_COLS if c in have]
+    cur = con.execute(f"SELECT fid, {', '.join(cols)}, substr(geom, 1, 72) FROM {layer}")
     fids, attrs, envs, need_full = [], [], [], []
     while True:
         rows = cur.fetchmany(50000)
@@ -207,7 +213,7 @@ def scan_bboxes(gpkg, layer):
             fids.append(r[0])
             attrs.append(r[1:-1])
             envs.append(env)
-    df = pd.DataFrame(attrs, columns=ATTR_COLS)
+    df = pd.DataFrame(attrs, columns=cols)
     df.insert(0, "fid", fids)
     env = np.asarray(envs, dtype=float)
     df["minx"], df["maxx"], df["miny"], df["maxy"] = env[:, 0], env[:, 1], env[:, 2], env[:, 3]
@@ -620,6 +626,8 @@ def main():
                 src_tags.append(r["merged_from"])
                 src_fids.append(r["merged_from_fid"])
         any_dup_conflict = any(r.get("class_conflict") for r in frs)
+        yield_src = next((frs[i] for i in order if winner == YIELD_CROP
+                          and pd.notna(frs[i].get("yield_tha"))), None)
         feat = dict(
             geom=geom_to_blob(u, srs_id), area_ha=round(ua, 2), compactness=float(uc),
             abstain_reason="", stub=big["stub"],
@@ -637,6 +645,8 @@ def main():
             pre_merge_classes="|".join(pre), boundary_action="union",
             component_id=comp_id, source_fids=[int(r["fid"]) for r in frs],
             frag_area_ha=float(areas.sum()), union_geom=u,
+            **{c: (_py(yield_src[c]) if yield_src is not None and c in yield_src else None)
+               for c in YIELD_COLS},
         )
         merged_feats.append(feat)
     n_union_frag = {f for m in merged_feats for f in m["source_fids"]}
@@ -891,6 +901,7 @@ def main():
         cols = ["geom", "area_ha", "compactness", "abstain_reason", "stub", "year", "poly_idx",
                 "ndvi_amp", "pred", "confidence", "p_canola", "p_cereal", "p_legume", "n_obs",
                 "clear_frac", "treed_frac", "n_feat_present"] + [c for c, _ in PROV_COLS]
+        cols += [c for c in YIELD_COLS if c in existing]
         con.executemany(f'INSERT INTO "{args.layer}" ({",".join(cols)}) VALUES ({",".join("?" * len(cols))})',
                         [tuple(m[c] for c in cols) for m in merged_feats])
         if raster_cut:
