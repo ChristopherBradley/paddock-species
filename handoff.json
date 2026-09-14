@@ -123,8 +123,8 @@
     "google_doc": "New synced copy https://docs.google.com/document/d/16VWjPIteYVjJE1cDD7W1z62j8MGC4xVzuXx9ew_Ig-8 built from MANUSCRIPT_DRAFT.md (header notes, author line and 'AI Usage Statement?' line carried over from the earlier copy; Keywords and TODO dropped as before). The earlier copy 1x8G2xv5w-Fdn3SLDBmlGocXHFzV4DMY_saI-TOeC7AI is untouched. The Drive connector cannot edit a Doc in place: every re-sync is a new file.",
     "union_yield_backfill": "DONE job 178931394 (1.09 SU): cereal polygons made by the tile-boundary union now carry the yield of their largest fragment with a yield, in all nine national_<y>_crops_final.gpkg (0 cereal rows without yield after), _classified/_good rebuilt, /g/data copies refreshed for 2017-2023 and 2025. Logs: derived/national<y>_9km/union_yield_backfill_<y>.csv. merge_tile_boundaries.py fixed for future runs.",
     "open": [
-      "Earth Engine assets predate the backfill (2024 at least) and lack union yields; re-upload if wanted.",
-      "2024 final gpkgs are not in /g/data/xe2/cb8590/paddock-species-national-9km (only on scratch)."
-    ]
+      "Earth Engine assets predate the backfill (2024 at least) and lack union yields; re-upload if wanted."
+    ],
+    "gee": "Consensus layer uploaded PRIVATE as 20 shards (job 178944321, 2.16 SU): projects/ee-christopher-bradley/assets/paddock_species_national_consensus_2017_2025/p000-p019, 504,122 features verified in EE. src/paddocks/gee/visualise_national_crops.js is now the 2017-2025 viewer (annual map or consensus, season dropdown, click-to-inspect). Annual EE assets have no yield columns."
   }
 }

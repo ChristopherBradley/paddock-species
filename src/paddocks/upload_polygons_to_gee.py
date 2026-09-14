@@ -109,14 +109,21 @@ SELECT_COLS = (
     "ndvi_amp, pred, confidence, p_canola, p_cereal, p_legume, n_obs, clear_frac, "
     "treed_frac, n_feat_present AS n_feat, geom"
 )
+# The consensus field layer (national_consensus.py). crop_<year> and conf_<year> already fit.
+CONSENSUS_COLS = (
+    "field_id, area_ha, outline_season AS outline_yr, n_seasons_found AS n_found, "
+    "n_seasons_classified AS n_classif, n_crop_groups AS n_groups, "
+    + ", ".join(f"crop_{y}, conf_{y}" for y in range(2017, 2026)) + ", geom"
+)
+COLUMN_SETS = {"crops": SELECT_COLS, "consensus": CONSENSUS_COLS}
 
 
-def convert_shard(gpkg, layer, lo, hi, out_stem):
+def convert_shard(gpkg, layer, lo, hi, out_stem, select_cols=SELECT_COLS):
     """Write out_stem.shp (+ .shx/.dbf/.prj/.cpg) and zip them into out_stem.zip."""
     shp_path = out_stem + ".shp"
     subprocess.run([OGR2OGR, "-f", "ESRI Shapefile", shp_path, gpkg,
                      "-t_srs", "EPSG:4326", "-lco", "ENCODING=UTF-8",
-                     "-sql", f"SELECT {SELECT_COLS} FROM {layer} "
+                     "-sql", f"SELECT {select_cols} FROM {layer} "
                              f"WHERE fid >= {lo} AND fid < {hi}"],
                     check=True, capture_output=True, text=True)
     parts = [out_stem + ext for ext in (".shp", ".shx", ".dbf", ".prj", ".cpg")
@@ -166,6 +173,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--gpkg", required=True)
     ap.add_argument("--layer", default="crops")
+    ap.add_argument("--columns", choices=sorted(COLUMN_SETS), default="crops",
+                    help="which renamed column list to extract (crops = annual maps, consensus = field layer)")
     ap.add_argument("--n-shards", type=int, default=20)
     ap.add_argument("--stage-dir", required=True, help="local dir for intermediate GeoJSON shards")
     ap.add_argument("--bucket", default="cb8590-shelterbelts-gee")
@@ -216,7 +225,8 @@ def main():
     def process(name, lo, hi):
         zip_path = os.path.join(args.stage_dir, f"{name}.zip")
         if not os.path.exists(zip_path):
-            convert_shard(args.gpkg, args.layer, lo, hi, os.path.join(args.stage_dir, name))
+            convert_shard(args.gpkg, args.layer, lo, hi, os.path.join(args.stage_dir, name),
+                          COLUMN_SETS[args.columns])
         size_mb = os.path.getsize(zip_path) / 1e6
         blob_name = f"{args.gcs_prefix}/{name}.zip"
         bucket.blob(blob_name).upload_from_filename(zip_path)
