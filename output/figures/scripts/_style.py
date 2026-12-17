@@ -3,7 +3,7 @@ import os
 import matplotlib.pyplot as plt
 
 OUTDIR = "/home/147/cb8590/Projects/paddock-species/output/figures"
-CLASS_COLORS = {"Canola": "#f2c134", "Cereal": "#8c6d31", "Legume": "#4472c4"}
+CLASS_COLORS = {"Canola": "#f2c134", "Cereal": "#8f3b1a", "Legume": "#4472c4"}
 NOT_CLASSIFIED = "#bbbbbb"
 CRS_ALBERS = "EPSG:3577"
 SA2_SHP = "/scratch/xe2/cb8590/paddock-species-data/derived/abs/SA2_2021_AUST_GDA2020.shp"

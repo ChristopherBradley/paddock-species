@@ -34,7 +34,7 @@ gs = fig.add_gridspec(2, 1, height_ratios=[1.0, 4.2], hspace=0.08)
 ax0 = fig.add_subplot(gs[0])
 stages = ["Sentinel-2\ntime series", "SAM\nsegmentation\n(9 km tiles)", "Tile-overlap\nmerge",
           "Field-median\nfeatures\n(9 indices)", "Abstention\nrules", "Crop-group\nclassifier",
-          "Cereal and\nlegume yield"]
+          "Cereal\nyield"]
 n = len(stages)
 gap = 0.035
 box_w = (1 - gap * (n - 1)) / n

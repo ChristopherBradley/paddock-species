@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-"""Fig 6 -- The released cereal yield model and its ABS calibration.
+"""Fig 6 -- The released cereal yield model, and the map's yield against ABARES and ABS.
 
 The national maps were scored by models/cereal_yield.joblib, the 51-feature model on NDVI, NDYI
 and CFI (its bundle lists 51 columns). No legume yield model was applied.
 (a) R^2 by feature set and split, parsed from output/YIELD_cereal_pooled.md, the validation of
-that feature set. (b) The 2022 calibration factor applied to the NVT cereal median, against the
-ABS implied yield, parsed from output/YIELD_CALIBRATION.md. Aggregate metrics only: no per-trial
-scatter is drawn, since each point would be one NVT trial's yield record.
+that feature set. (b) National cereal yield of each final map, as the area-weighted mean of
+yield_tha over classified cereal polygons (map production / map area), against the implied
+yield (production / area, wheat, barley and oats pooled) of ABARES for 2017-2025 and ABS for
+2022-2024. The map and official sums are from gdoc_comment_analyses.py (derived/gdoc_comments).
+No calibration is applied: ABS and ABARES are comparison series only (2026-09-21).
+Aggregate metrics only: no per-trial point or NVT yield statistic is drawn.
 """
 import re
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 
 from _style import CLASS_COLORS, REPORTS, save
 
@@ -31,15 +35,17 @@ for split in SPLITS:
         m = re.search(rf"^\| {re.escape(arm)} \| (\d+) \| \*\*([-\d.]+)\*\*", table, re.M)
         r2[split, arm] = float(m.group(2))
 
-cal = open(f"{REPORTS}/YIELD_CALIBRATION.md").read()
-factor = float(re.search(r"\*\*Factor = [\d.]+ / [\d.]+ = ([\d.]+)\*\*", cal).group(1))
-years, abs_y, nvt_y = [], [], []
-for m in re.finditer(r"^\| (\d{4}) \((?:fit|check)\) \| ([\d.]+) t/ha \| ([\d.]+) t/ha \|$", cal, re.M):
-    years.append(int(m.group(1)))
-    abs_y.append(float(m.group(2)))
-    nvt_y.append(float(m.group(3)))
-assert years == [2022, 2023, 2024], years
-calibrated = np.array(nvt_y) * factor
+G = "/scratch/xe2/cb8590/paddock-species-data/derived/gdoc_comments"
+nat = lambda df, key: df[df.state == "Australia"].set_index(key).sort_index()
+mp = nat(pd.read_csv(f"{G}/cereal_production_map.csv"), "season")
+ab = nat(pd.read_csv(f"{G}/abares_cereal_production.csv"), "crop_year")
+ob = nat(pd.read_csv(f"{G}/abs_cereal_production.csv"), "crop_year")
+years = list(range(2017, 2026))
+map_y = (mp.map_prod_raw_t / mp.map_area_ha).reindex(years)
+abares_y = (ab.prod_t / ab.area_ha).reindex(years)
+abs_y = (ob.prod_t / ob.area_ha).reindex(years)
+assert map_y.notna().all() and abares_y.notna().all() and abs_y.notna().sum() == 3
+r_nat = np.corrcoef(map_y, abares_y)[0, 1]
 
 fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.2), gridspec_kw={"width_ratios": [1.5, 1]})
 
@@ -61,16 +67,13 @@ ax.legend(frameon=False, loc="lower right")
 ax.set_title("(a)", loc="left", fontweight="bold")
 
 ax = axes[1]
-ax.plot(years, abs_y, color="#333333", linestyle="--", marker="s", markersize=3.5, linewidth=0.9,
+ax.plot(years, map_y, color=COLOR, marker="o", markersize=4, linewidth=1.4, label="Map (trial-scale)")
+ax.plot(years, abares_y, color="#333333", linestyle="--", marker="s", markersize=3.5, linewidth=0.9,
+        label="ABARES implied yield")
+ax.plot(years, abs_y, color="#888888", linestyle="none", marker="^", markersize=4.5,
         label="ABS implied yield")
-ax.plot(years, calibrated, color=COLOR, marker="o", markersize=4, linewidth=1.4,
-        label=f"NVT median x {factor}")
-for yr, c, a in zip(years[1:], calibrated[1:], abs_y[1:]):
-    ax.annotate(f"{100 * (c - a) / a:+.1f}%", (yr, c), textcoords="offset points", xytext=(0, -12),
-                ha="center", fontsize=7)
-ax.set_xticks(years, ["2022\n(fit)", "2023", "2024"])
-ax.set_xlim(2021.6, 2024.4)
-ax.set_ylim(0, 4)
+ax.set_xticks(years[::2])
+ax.set_ylim(0, 5)
 ax.set_ylabel("Cereal yield (t/ha)")
 ax.legend(frameon=False, loc="lower left")
 ax.set_title("(b)", loc="left", fontweight="bold")
@@ -80,4 +83,5 @@ for ax in axes:
 fig.tight_layout()
 save(fig, "Fig06_yield")
 print("-> Fig06_yield:", {f"{s}/{a}": v for (s, a), v in r2.items()},
-      f"factor {factor}, calibrated {np.round(calibrated, 3).tolist()} vs ABS {abs_y}")
+      f"r(map, ABARES) {r_nat:.2f}, map/ABARES {np.round((map_y / abares_y).values, 2).tolist()}, "
+      f"map/ABS {np.round((map_y / abs_y).dropna().values, 2).tolist()}")

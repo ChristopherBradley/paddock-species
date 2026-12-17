@@ -17,6 +17,15 @@ for the comparison with ABS sown area.
 the most common class among its classified polygons. Grey cells hold polygons of which none were
 classified. Individual fields are smaller than one printed cell at this scale.
 
+**Figure 3b.** The 2024 national map on a 3 km grid, cropped to the cropping belt, with each cell
+showing the most common class among its classified polygons and no minority override (Fig. 3
+colours a cell canola or legume once they reach 25% of its polygons). Grey cells hold polygons of
+which none were classified. The inset shows the individual field polygons of the Yorke Peninsula
+(136.9-138.6°E, 33.5-35.4°S), where legume is 35.0% of the 7,652 classified polygons against 17.7%
+of the 429,951 nationally. The 2025 variant (`Fig03b_national_map_majority_2025`) shows the same
+for the 2025 map of 996,839 polygons: legume is 43.5% of the inset's 9,185 classified polygons and
+21.7% of the 457,110 nationally.
+
 **Figure 4.** Confusion matrices of the classifier on the 543 fixed test trials sown in 2023 and
 2024. (a) Temporal transfer, trained on trials sown in 2022 or earlier, macro F1 0.890. (b)
 Spatial transfer, five-fold GroupKFold grouped by trial site, macro F1 0.892. Each cell gives

@@ -22,6 +22,7 @@ polygons), so a changed report fails loudly instead of plotting stale values.
 | 1 | `Fig01_pipeline_example` | `derived/national2024_9km/national_2024_crops_final.gpkg`, tile `nlum9_2024_r314_c396` | pipeline stages follow Methods |
 | 2 | `Fig02_study_area` | `derived/national2024_9km/aois.csv`, `ABS_COMPARISON_NATIONAL_2024_9km.md`, SA2 shapefile | 15,968 tiles, 151 SA2s |
 | 3 | `Fig03_national_map` | `derived/national2024_9km/compare/national_2024_centroids.csv` (centroids of the final map) | 1,010,627 polygons, 429,951 classified |
+| 3b | `Fig03b_national_map_majority` (+ `_2025`) | the same centroids file (2024 or 2025) for the 3 km plurality grid; `national_<year>_crops_final.gpkg` read by bbox for the Yorke Peninsula inset | 1,010,627 / 996,839 polygons; inset 7,652 / 9,185 classified, legume 35.0% / 43.5% |
 | 4 | `Fig04_confusion_matrices` | `GROUP3_MODEL_shipped_plus_sharma6.md` | Table 2, macro F1 0.890 / 0.892 |
 | 5 | `Fig05_abs_validation` | `ABS_COMPARISON_NATIONAL_2024_9km.md` | r 0.76, median area ratio 1.10 |
 | 6 | `Fig06_yield` | `YIELD_cereal_pooled.md`, `YIELD_CALIBRATION.md` | Table 7 R², factor 0.6248, 2023 and 2024 checks |
@@ -35,6 +36,18 @@ polygons), so a changed report fails loudly instead of plotting stale values.
 - **Fig 3 takes the majority among classified polygons only.** Counting abstained polygons
   greys out most of the belt (96k of 136k cells), because the 306k small `area_below_min`
   polygons outnumber fields by count.
+- **Fig 3b is a strict plurality with no minority override, cropped to the cropping belt.** Legume
+  and canola only colour a cell where they are its most common class, so the Yorke Peninsula
+  inset draws the individual polygons from the GeoPackage to show the legume concentration a
+  3 km majority hides (legume is 35.0% of the inset's classified polygons in 2024 and 43.5% in
+  2025, against 17.7% and 21.7% nationally). The inset box stands in the Southern Ocean south of
+  the Bight with its top-right corner pinned so the upper connector runs through the water between
+  Thistle Island and Kangaroo Island (76 km of sea to the nearest coast), and the page extends
+  200 km further south than the land needs so the box can be tall. The window is cut 8 km inside
+  Cape Spencer and at the base of the neck, which leaves a 15 km sliver of the Eyre Peninsula in
+  the top-left corner but keeps the foot whole; the zoom is 7.1x. `--year 2025` makes the 2025
+  variant and `--win` overrides the window; run the years one after the other, two at once exceed
+  the login node's 4 GB memory limit.
 - **Fig 5 prints r and the area ratio but not the canola median absolute error.** The per-SA2
   table is rounded to 0.1%, and the error recomputed from it is 4.4% against the report's 4.3%.
 - **Fig 6 shows the 51-feature cereal model only.** That is the model the national maps were
