@@ -126,5 +126,15 @@
       "Earth Engine assets predate the backfill (2024 at least) and lack union yields; re-upload if wanted."
     ],
     "gee": "Consensus layer uploaded PRIVATE as 20 shards (job 178944321, 2.16 SU): projects/ee-christopher-bradley/assets/paddock_species_national_consensus_2017_2025/p000-p019, 504,122 features verified in EE. src/paddocks/gee/visualise_national_crops.js is now the 2017-2025 viewer (annual map or consensus, season dropdown, click-to-inspect). Annual EE assets have no yield columns."
+  },
+  "lband_alos2_2026-11-26": {
+    "plan": "output/NISAR_CROPS_PLAN.md option C; step-0 result and user decision in output/LBAND_ALOS2_PROXY.md",
+    "state": "DONE except one open check. Download 185265196 complete (3,035/3,035, 0 fail). Compare 185279636 complete (exit 0, 3.31 SU) -> output/arms/LBAND_COMPARE.md. Results written to output/LBAND_ALOS2_PROXY.md section 6: L-band improved none of the four models (all 95% intervals include zero, inside shuffled null 6 of 8). OPEN: published group3 spatial 0.892 does not reproduce (published command now gives 0.877 at 1 or 4 threads; sklearn 1.4.0 and inputs unchanged; tune_hyperparams.py got 0.8923 on 2026-09-12). Row-order test job 185290944 running, script in the session scratchpad order_test.py, log /scratch/xe2/cb8590/paddock-species-logs/185290944.gadi-pbs.OU.",
+    "resume": [
+      "Read /scratch/xe2/cb8590/paddock-species-logs/185290944.gadi-pbs.OU: group3 temporal/spatial F1 under 6 row orders. If spatial varies ~0.015 across orders, the 0.892 vs 0.877 gap is row-order noise: say so in LBAND_ALOS2_PROXY.md 6.2. If constant, diff tune_hyperparams.py's matrix build against train_species.py (row set, feature columns, site groups).",
+      "Update section 6.2 and the cost line in 6.8 (add the order-test SU), then give the user the rsync command for output/LBAND_ALOS2_PROXY.md and output/arms/LBAND_COMPARE.md",
+      "Flag to the user if the manuscript cites group3 spatial 0.892 and it does not reproduce"
+    ],
+    "D": "/scratch/xe2/cb8590/paddock-species-data/derived"
   }
 }

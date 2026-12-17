@@ -1,5 +1,12 @@
 # Calibrating NVT trial yield to ABS commercial yield
 
+> **Withdrawn 2026-09-21.** The calibration below is no longer applied. ABS and ABARES are used only
+> as comparison series, so the maps ship the trial-scale `yield_tha` alone. `yield_tha_calibrated`
+> was dropped from every released GeoPackage (`src/paddocks/drop_calibrated_yield.pbs`), and
+> `fit_yield_model.py` and `predict_tile.py` no longer write it. Fig. 6(b) now compares the map's
+> national cereal yield with ABARES and ABS directly. This file is kept as the record of what was
+> done.
+
 Written 2026-08-27. Closes item 2 of `YIELD_FEASIBILITY.md` §5: "calibrate the trial-to-commercial
 offset against ABS state yields... fitted on 2022 and checked on 2023-24."
 

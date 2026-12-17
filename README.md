@@ -26,7 +26,8 @@ committed (see "Sensitive data" below). This repo holds the code and aggregate f
    reason: `area_below_min` (under 5 ha), `unsegmented_blob` (over 300 ha), `too_few_observations`
    or `no_crop_signal` (NDVI amplitude under 0.35). `no_crop_shape` flags a classified polygon with
    no clear green-up and senescence, and it keeps its class.
-5. Yield. Cereal polygons carry `yield_tha` (NVT-equivalent) and `yield_tha_calibrated`.
+5. Yield. Cereal polygons carry `yield_tha`, a trial-scale yield. No ABS calibration is applied,
+   since ABS and ABARES are comparison series only.
 
 `src/paddocks/run_national.sh` runs every stage for one year. The eight years other than 2024 were
 driven by a self-resubmitting PBS orchestrator, described in `output/MULTIYEAR_9KM_RUN.md`.
@@ -121,19 +122,20 @@ not been built.
 
 ## Yield
 
-Cereal yield (wheat, barley and oat pooled) reaches a spatial-transfer R² of 0.564 and RMSE of 1.16
-t/ha. It is in every national map. A legume model reaches R² 0.458, but its predictions are not in
-any national map yet. Canola yield is not provided, because an optical-only model (R² 0.271) was no
-better than a year-and-state mean (0.290). Sentinel-1 raised it to 0.371, but Sentinel-1 was not
-acquired nationally. The ABS calibration factors for `yield_tha_calibrated` still need to be
-confirmed. Detail: `output/YIELD_FEASIBILITY.md` and the manuscript's yield sections.
+Cereal yield (wheat, barley and oat pooled) is in every national map. The released 51-feature model
+(NDVI, NDYI and CFI) reaches a spatial-transfer R² of 0.526 and RMSE of 1.21 t/ha
+(`output/YIELD_cereal_pooled.md`). It predicts trial-scale yield, which runs 1.43-1.46 times the
+ABS implied yield in 2022-2024. The ABS calibration factor was withdrawn on 2026-09-21, so ABS and
+ABARES are comparison series only (`output/YIELD_CALIBRATION.md`). Legume yield is not provided,
+since yields vary widely between legume species. Canola yield is not provided, because an
+optical-only model (R² 0.271) was no better than a year-and-state mean (0.290). Sentinel-1 raised it
+to 0.371, but Sentinel-1 was not acquired nationally.
 
 ## Still to do
 
 - Finish 2017 post-processing, which the orchestrator does unattended.
 - ABS SA2 comparison for 2022 and 2023, and ABARES state totals for all nine seasons.
 - The national consensus layer and the cross-year rotation counts.
-- Legume yield and the ABS calibration factors in the maps, or remove them from the manuscript.
 - Earth Engine upload for the other eight years, and the dataset DOI.
 - Send the manuscript to GRDC for sign-off before submission.
 
