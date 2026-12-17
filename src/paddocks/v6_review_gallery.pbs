@@ -1,0 +1,23 @@
+#!/bin/bash
+#PBS -N v6_gallery
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=1
+#PBS -l mem=4GB
+#PBS -l walltime=01:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# v6 review gallery: one PNG per window, gallery.gpkg and gallery_summary.csv
+# (output/figures/scripts/v6_review_gallery.py). Needs the FTW fetch (v6_review_ftw.pbs) first.
+set -euo pipefail
+export NUMPY_MADVISE_HUGEPAGE=0 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MPLBACKEND=Agg
+PY=/g/data/xe2/cb8590/miniconda/envs/species/bin/python
+V=/scratch/xe2/cb8590/paddock-species-data/derived/v6_review
+cd /home/147/cb8590/Projects/paddock-species/output/figures/scripts
+$PY -u v6_review_gallery.py --dir $V/gallery --ftw $V/ftw_windows.gpkg 2>&1 | grep -v "Warning\|warnings.warn"
+n=$(ls $V/gallery/W*.png | wc -l)
+echo "PNGs: $n"
+[ "$n" -eq 24 ] && [ -s $V/gallery/gallery.gpkg ] && echo "Done v6_gallery"

@@ -19,7 +19,8 @@
 # but keeps reporting.
 set -uo pipefail        # deliberately NOT -e: one failed qstat must never end a multi-day run
 
-ORCH=/scratch/xe2/cb8590/paddock-species-data/derived/orch
+ORCH=/scratch/xe2/cb8590/paddock-species-data/derived/orch   # state; the code is in CODE
+CODE=/home/147/cb8590/Projects/paddock-species/src/paddocks/orch
 D=/scratch/xe2/cb8590/paddock-species-data/derived
 SRC=/home/147/cb8590/Projects/paddock-species/src/paddocks
 RN=$SRC/run_national.sh
@@ -285,7 +286,7 @@ while :; do
     done
 
     # ---- cost: billed so far vs what this much measured progress should have cost ----
-    $PY $ORCH/su_report.py $YEARS > $ORCH/.su.json 2>/dev/null
+    $PY $CODE/su_report.py $YEARS > $ORCH/.su.json 2>/dev/null
     read -r SU_TOT YRS_EQ EXP_SU PROJ_TOT <<< "$($PY - "$ORCH/.su.json" "$D" "$COST_REF" $YEARS <<'PYEOF'
 import json, os, sys
 sujson, D, ref = sys.argv[1], sys.argv[2], float(sys.argv[3])
@@ -347,7 +348,7 @@ PYEOF
 
     # ---- hand over to a fresh copy of myself before this job's walltime ends ----
     if [ $(( NOW - JOB_T0 )) -ge $WALL_SOFT ]; then
-        nj=$(qsub $ORCH/multiyear_9km.pbs 2>&1)
+        nj=$(qsub $CODE/multiyear_9km.pbs 2>&1)
         say "walltime handover: submitted successor $nj"
         exit 0
     fi

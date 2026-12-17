@@ -1,0 +1,21 @@
+#!/bin/bash
+#PBS -N bnd_eval
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=8
+#PBS -l mem=32GB
+#PBS -l walltime=01:30:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# Field boundaries of every layer against farmer-drawn AgriWebb paddocks (boundary_eval_v3.py).
+set -euo pipefail
+export NUMPY_MADVISE_HUGEPAGE=0 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PROJ_NETWORK=OFF
+PY=/g/data/xe2/cb8590/miniconda/envs/species/bin/python
+V=/scratch/xe2/cb8590/paddock-species-data/derived/v3
+REPO=/home/147/cb8590/Projects/paddock-species
+cd $REPO/src/paddocks
+$PY boundary_eval_v3.py --out-md $REPO/output/BOUNDARY_EVAL_V3.md \
+    --detail $V/ftw/boundary_eval_detail_SENSITIVE.parquet --fig-dir $REPO/output/figures/v3 --workers 8

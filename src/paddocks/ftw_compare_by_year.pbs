@@ -1,0 +1,28 @@
+#!/bin/bash
+#PBS -N ftw_byyear
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=2
+#PBS -l mem=18GB
+#PBS -l walltime=01:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# FTW against SAM at the 2024 NVT trial sites, one season at a time: FTW 2024 predictions against the
+# 2024 map and FTW 2025 predictions against the 2025 map (v3 request: no mixing of FTW vintages).
+set -euo pipefail
+export PROJ_NETWORK=OFF NUMPY_MADVISE_HUGEPAGE=0 OMP_NUM_THREADS=1
+PY=/g/data/xe2/John/geospatenv/bin/python
+D=/scratch/xe2/cb8590/paddock-species-data/derived
+G=/g/data/xe2/cb8590/paddock-species-national-9km
+REPO=/home/147/cb8590/Projects/paddock-species
+cd $REPO/src/paddocks
+for Y in 2024 2025; do
+    $PY ftw_compare.py compare --ftw $D/ftw/ftw_2024_sites_SENSITIVE.gpkg \
+        --sam $G/national_${Y}_crops_final.gpkg --sites $D/nvt_trials_labeled.csv \
+        --year 2024 --ftw-year $Y --buffer-m 1000 \
+        --out $REPO/output/FTW_COMPARISON_SEASON_${Y}.md \
+        --detail-csv $D/ftw/ftw_site_detail_season${Y}_SENSITIVE.csv
+done

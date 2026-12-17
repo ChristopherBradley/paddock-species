@@ -1,0 +1,27 @@
+#!/bin/bash
+#PBS -N lband_dl
+#PBS -P xe2
+#PBS -q copyq
+#PBS -l ncpus=1
+#PBS -l mem=4GB
+#PBS -l walltime=04:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# Step 1 of the ALOS-2 L-band test (output/LBAND_ALOS2_PROXY.md). copyq because it is the only
+# queue with outbound internet. Resumable: rerunning skips GeoTIFFs already on disk.
+# Smoke test: qsub -v LIMIT=24 lband_download.pbs. Full run: qsub lband_download.pbs.
+# Check completion from $OUT/status.csv (ok / empty / fail per request), not from the exit code.
+set -euo pipefail
+export NUMPY_MADVISE_HUGEPAGE=0
+export OMP_NUM_THREADS=1
+PY=/g/data/xe2/cb8590/miniconda/envs/shelterbelts/bin/python
+D=/scratch/xe2/cb8590/paddock-species-data/derived
+OUT=${OUT:-$D/lband/cells}
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks
+$PY -u lband_download.py fetch --requests $D/lband/lband_requests_SENSITIVE.csv \
+    --outdir $OUT --workers ${WORKERS:-8} --limit ${LIMIT:-0}
+echo "tifs on disk: $(find $OUT -name '*.tif' | wc -l)"
+cut -d, -f4 $OUT/status.csv | sort | uniq -c

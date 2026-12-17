@@ -1,0 +1,29 @@
+#!/bin/bash
+#PBS -N v6_ftw
+#PBS -P xe2
+#PBS -q copyq
+#PBS -l ncpus=1
+#PBS -l mem=16GB
+#PBS -l walltime=01:30:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# Fields of the World (2024 and 2025, all labels) around the 24 windows of the v6 review gallery
+# (v6_review_windows.py). A 3 km lat/lon box around each 4 km window centre covers the window.
+# copyq has internet. Filter label == field and one year when using the output.
+set -euo pipefail
+export PROJ_NETWORK=OFF NUMPY_MADVISE_HUGEPAGE=0 OMP_NUM_THREADS=1
+PY=/g/data/xe2/John/geospatenv/bin/python
+D=/scratch/xe2/cb8590/paddock-species-data/derived
+V=$D/v6_review
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks
+$PY ftw_compare.py fetch --index $D/ftw/ftw_file_index.csv --sites $V/gallery/windows_sites.csv \
+    --buffer-m 3000 --out $V/ftw_windows.gpkg --stage-dir $V/ftw_stage
+$PY -c "
+import geopandas as gpd
+g = gpd.read_file('$V/ftw_windows.gpkg')
+print(len(g), 'polygons'); print(g.groupby([g.time.astype(str).str[:4], 'label']).size())
+"
+echo "Done v6_ftw"

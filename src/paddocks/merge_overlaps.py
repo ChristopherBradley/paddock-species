@@ -155,7 +155,7 @@ def main():
                     f'overlap_merged_from=? WHERE fid=?', upd)
     con.executemany(f'DELETE FROM "{args.layer}" WHERE fid=?', [(f,) for f in dele])
     if big:
-        sets = ["pred=NULL", "abstain_reason='unsegmented_blob'"] + [f"{c}=NULL" for c in ("yield_tha", "yield_tha_calibrated") if c in cols]
+        sets = ["pred=NULL", "abstain_reason='unsegmented_blob'"] + [f"{c}=NULL" for c in ("yield_tha",) if c in cols]
         con.executemany(f'UPDATE "{args.layer}" SET {", ".join(sets)} WHERE fid=?', [(f,) for f in big])
         log(f"{len(big):,} merged polygons over {args.max_area_ha:g} ha abstained as unsegmented_blob "
             f"({big_was_cls:,} had a class)")
@@ -167,6 +167,8 @@ def main():
     n_rt = con.execute(f"SELECT count(*) FROM rtree_{args.layer}_geom").fetchone()[0]
     con.close()
     log(f"wrote {args.out}: {n_after:,} features (rtree {n_rt:,}), {n - n_after:,} fewer than the input")
+    from provenance import add_step
+    add_step(args.out, "merge_overlaps", folded=len(dele), abstained_blobs=len(big))
     assert n_after == n_rt, "R-tree out of step with the feature table"
     assert n_after == n - len(dele), "row count does not match the deletions"
 

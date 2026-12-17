@@ -1,0 +1,31 @@
+#!/bin/bash
+#PBS -N drop_cal
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=1
+#PBS -l mem=4GB
+#PBS -l walltime=03:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# Drop yield_tha_calibrated from one season's GeoPackages: the scratch products and intermediates
+# in national<year>_9km/ and the published copies on /g/data. The ABS calibration was withdrawn
+# on 2026-09-21 (ABS and ABARES are comparison series only). One job per season:
+#
+#   for y in 2017 2018 2019 2020 2021 2022 2023 2024 2025; do
+#       qsub -N drop_cal_$y -v YEAR=$y drop_calibrated_yield.pbs; done
+#
+# I/O-bound (every row is rewritten), so 1 CPU on normalbw. Re-running skips finished files.
+set -e
+export NUMPY_MADVISE_HUGEPAGE=0
+D=/scratch/xe2/cb8590/paddock-species-data/derived
+GD=/g/data/xe2/cb8590/paddock-species-national-9km
+PY=/g/data/xe2/cb8590/miniconda/envs/shelterbelts/bin/python
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks
+
+echo "==== $YEAR $(date +%T)"
+$PY -u drop_gpkg_column.py --column yield_tha_calibrated \
+    $D/national${YEAR}_9km/*.gpkg $GD/national_${YEAR}_crops_final*.gpkg
+echo "Done drop_cal $YEAR $(date +%T)"

@@ -77,9 +77,12 @@ ATTR_COLS = ["stub", "poly_idx", "pred", "abstain_reason", "area_ha", "compactne
              "confidence", "p_canola", "p_cereal", "p_legume", "n_obs", "clear_frac",
              "treed_frac", "n_feat_present", "year"]
 # Read and carried when the input has them (predict_tile.py --yield-model). A union takes the yield of
-# its largest fragment that has one, and only when the union is classified as that model's crop.
-YIELD_COLS = ["yield_tha", "yield_tha_calibrated"]
-YIELD_CROP = "Cereal"
+# its largest fragment of the union's own class that has one; a twin whose class D3 reconciles to
+# another crop takes the yield of the largest view of that crop (itself or an absorbed duplicate),
+# or none. A yield is only ever carried onto a polygon of the class whose model produced it. The
+# released maps scored Cereal only; since 2026-12-11 predict_tile.py can score Legume too.
+YIELD_COLS = ["yield_tha"]
+YIELD_CROPS = ("Cereal", "Legume")
 PROV_COLS = [("merged_from", "TEXT"), ("merged_from_fid", "TEXT"), ("merge_n", "INTEGER"),
              ("class_conflict", "INTEGER"), ("pre_merge_classes", "TEXT"),
              ("boundary_action", "TEXT"), ("clip_ha", "REAL"), ("raster_cut_m", "REAL")]
@@ -511,6 +514,13 @@ def main():
                 r["pre_merge_classes"] = "|".join([r["pred"]] + u["classes"])
                 if "new_class" in u:
                     winner, pv = u["new_class"]
+                    if winner != r["pred"] and "yield_tha" in r:
+                        # The twin's yield came from its OLD class's model. Before 2026-12-11 it was
+                        # kept, so a Cereal twin reconciled to Canola shipped a cereal yield.
+                        views = [v for v in [r] + u["absorbed"] if v["pred"] == winner
+                                 and pd.notna(v.get("yield_tha")) and winner in YIELD_CROPS]
+                        src = max(views, key=lambda v: v["area_ha"]) if views else None
+                        r["yield_tha"] = src["yield_tha"] if src is not None else None
                     r["pred"] = winner
                     r["confidence"] = round(float(pv.max()), 4)
                     r["p_canola"], r["p_cereal"], r["p_legume"] = [round(float(v), 4) for v in pv]
@@ -626,7 +636,7 @@ def main():
                 src_tags.append(r["merged_from"])
                 src_fids.append(r["merged_from_fid"])
         any_dup_conflict = any(r.get("class_conflict") for r in frs)
-        yield_src = next((frs[i] for i in order if winner == YIELD_CROP
+        yield_src = next((frs[i] for i in order if winner in YIELD_CROPS and frs[i]["pred"] == winner
                           and pd.notna(frs[i].get("yield_tha"))), None)
         feat = dict(
             geom=geom_to_blob(u, srs_id), area_ha=round(ua, 2), compactness=float(uc),
@@ -872,6 +882,7 @@ def main():
         con = sqlite3.connect(args.out)
         register_gpkg_functions(con)
         existing = {r[1] for r in con.execute(f"PRAGMA table_info({args.layer})")}
+        ycols = [c for c in YIELD_COLS if c in existing]
         for c, t in PROV_COLS:
             if c not in existing:
                 con.execute(f'ALTER TABLE "{args.layer}" ADD COLUMN "{c}" {t}')
@@ -885,7 +896,7 @@ def main():
             attrs = tuple(_py(v) for v in (r["pred"], r["confidence"], r["p_canola"], r["p_cereal"], r["p_legume"],
                      r.get("merged_from"), r.get("merged_from_fid"), r.get("merge_n"),
                      r.get("class_conflict"), r.get("pre_merge_classes"), r.get("boundary_action"),
-                     r.get("clip_ha")))
+                     r.get("clip_ha")) + tuple(r.get(c) for c in ycols))
             if u.get("geom_changed"):
                 upd_geom_rows.append((geom_to_blob(r["geom"], srs_id), float(r["area_ha"]),
                                       float(r["compactness"])) + attrs + (int(f),))
@@ -893,7 +904,7 @@ def main():
                 upd_rows.append(attrs + (int(f),))
         set_attrs = ('pred=?, confidence=?, p_canola=?, p_cereal=?, p_legume=?, merged_from=?, '
                      'merged_from_fid=?, merge_n=?, class_conflict=?, pre_merge_classes=?, '
-                     'boundary_action=?, clip_ha=?')
+                     'boundary_action=?, clip_ha=?' + ''.join(f', {c}=?' for c in ycols))
         con.executemany(f'UPDATE "{args.layer}" SET {set_attrs} WHERE fid=?', upd_rows)
         con.executemany(f'UPDATE "{args.layer}" SET geom=?, area_ha=?, compactness=?, {set_attrs} '
                         f'WHERE fid=?', upd_geom_rows)
@@ -901,7 +912,7 @@ def main():
         cols = ["geom", "area_ha", "compactness", "abstain_reason", "stub", "year", "poly_idx",
                 "ndvi_amp", "pred", "confidence", "p_canola", "p_cereal", "p_legume", "n_obs",
                 "clear_frac", "treed_frac", "n_feat_present"] + [c for c, _ in PROV_COLS]
-        cols += [c for c in YIELD_COLS if c in existing]
+        cols += ycols
         con.executemany(f'INSERT INTO "{args.layer}" ({",".join(cols)}) VALUES ({",".join("?" * len(cols))})',
                         [tuple(m[c] for c in cols) for m in merged_feats])
         if raster_cut:
@@ -917,6 +928,8 @@ def main():
         con.close()
         log(f"wrote {args.out}: {n_after:,} features (rtree {n_rt:,}); {len(del_fids):,} deleted, "
             f"{len(upd_rows):,} updated, {len(merged_feats):,} inserted")
+        from provenance import add_step
+        add_step(args.out, "merge_tile_boundaries", deleted=len(del_fids), inserted=len(merged_feats))
         df2, _ = scan_bboxes(args.out, args.layer)
         d2 = lat.dist_to_any_line(df2.minx.values, df2.miny.values, df2.maxx.values, df2.maxy.values)
         summary.update(output=args.out, n_polygons_after=int(n_after), n_deleted=len(del_fids),

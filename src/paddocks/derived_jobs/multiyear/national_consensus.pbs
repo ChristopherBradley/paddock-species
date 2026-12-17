@@ -1,0 +1,20 @@
+#!/bin/bash
+#PBS -N consensus
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=14
+#PBS -l mem=120GB
+#PBS -l walltime=04:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+set -euo pipefail
+export NUMPY_MADVISE_HUGEPAGE=0 PROJ_NETWORK=OFF OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks
+PY=/g/data/xe2/cb8590/miniconda/envs/shelterbelts/bin/python
+echo "=== smoke test (Riverina box)"
+$PY national_consensus.py --bbox 1300000,-3900000,1400000,-3800000 --workers 4     --out /scratch/xe2/cb8590/paddock-species-data/derived/multiyear/consensus_smoke.gpkg --report /scratch/xe2/cb8590/paddock-species-data/derived/multiyear/CONSENSUS_SMOKE.md
+cat /scratch/xe2/cb8590/paddock-species-data/derived/multiyear/CONSENSUS_SMOKE.md
+echo "=== full national"
+$PY national_consensus.py --workers 13 --out /g/data/xe2/cb8590/paddock-species-national-9km/national_consensus_2017_2025.gpkg     --report ../../output/CONSENSUS_NATIONAL.md

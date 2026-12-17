@@ -1,0 +1,14 @@
+#!/bin/bash
+#PBS -N my_summary
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=2
+#PBS -l mem=16GB
+#PBS -l walltime=02:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+export NUMPY_MADVISE_HUGEPAGE=0 PROJ_NETWORK=OFF
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks
+/g/data/xe2/cb8590/miniconda/envs/shelterbelts/bin/python multiyear_summary.py --out ../../output/MULTIYEAR_NATIONAL_SUMMARY.md --tile-csv /scratch/xe2/cb8590/paddock-species-data/derived/multiyear/tile_counts.csv

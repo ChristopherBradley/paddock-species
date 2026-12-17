@@ -157,13 +157,20 @@ def cmd_fetch(args):
             continue
         print(f"  [{j}/{len(cand)}] {fn[:28]}… row groups {len(keep_rg)}/{pf.metadata.num_row_groups}",
               flush=True)
-        tbl = pf.read_row_groups(keep_rg, columns=["geometry", "time", "label", "bbox"])
-        g = gpd.GeoDataFrame.from_arrow(tbl) if hasattr(gpd.GeoDataFrame, "from_arrow") else \
-            gpd.GeoDataFrame(tbl.to_pandas(), geometry=gpd.GeoSeries.from_wkb(
-                tbl.column("geometry").to_pandas()), crs="EPSG:4326")
-        g = g[g.intersects(aoi_union)]
-        if len(g):
-            parts.append(g)
+        # One row group at a time, filtered immediately. read_row_groups(keep_rg) materialises
+        # every kept group at once, and a single FTW row group in a dense cropping region is
+        # enough to exceed a gadi login node's 4 GB cgroup -- that is a SIGKILL (exit 137) with
+        # no traceback, which is how this first showed up. Memory is now bounded by the largest
+        # single row group rather than by their sum. Same approach as ftw_compare.py.
+        for i in keep_rg:
+            tbl = pf.read_row_group(i, columns=["geometry", "time", "label", "bbox"])
+            g = gpd.GeoDataFrame.from_arrow(tbl) if hasattr(gpd.GeoDataFrame, "from_arrow") else \
+                gpd.GeoDataFrame(tbl.to_pandas(), geometry=gpd.GeoSeries.from_wkb(
+                    tbl.column("geometry").to_pandas()), crs="EPSG:4326")
+            del tbl
+            g = g[g.intersects(aoi_union)]
+            if len(g):
+                parts.append(g)
 
     if not parts:
         raise SystemExit("no polygons intersected the AOIs")

@@ -1,0 +1,27 @@
+#!/bin/bash
+#PBS -N fieldmatch
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=1
+#PBS -l mem=4GB
+#PBS -l jobfs=1GB
+#PBS -l walltime=01:30:00
+#PBS -l storage=gdata/xe2+gdata/v10+gdata/ka08+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+# Field-matching review on the windows in v6_review/alt_methods/windows.geojson (windows.py):
+# Sentinel-2 backdrops, the five methods per window, merged outputs, then the figures.
+# Measured on one window on the login node: backdrop 76 s, methods 19 s, figures 25 s.
+set -euo pipefail
+export PROJ_NETWORK=OFF NUMPY_MADVISE_HUGEPAGE=0
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 GDAL_NUM_THREADS=1
+export DATACUBE_CONFIG_PATH=/g/data/v10/public/modules/dea/20231204/datacube.conf
+PY=/g/data/xe2/cb8590/miniconda/envs/species/bin/python
+DCPY=/g/data/xe2/John/geospatenv/bin/python
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks/field_matching_alt
+$DCPY -u backdrop.py
+$PY -u run.py windows
+$PY -u run.py merge
+$PY -u figures.py
+echo "Done fieldmatch"

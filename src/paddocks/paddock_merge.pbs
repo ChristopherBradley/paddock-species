@@ -1,0 +1,20 @@
+#!/bin/bash
+#PBS -N paddock_merge
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=4
+#PBS -l mem=36GB
+#PBS -l walltime=01:30:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# Merge the paddock_layer.py chunk files into one national GeoPackage on /g/data.
+set -euo pipefail
+export NUMPY_MADVISE_HUGEPAGE=0 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+PY=/g/data/xe2/cb8590/miniconda/envs/species/bin/python
+V=/scratch/xe2/cb8590/paddock-species-data/derived/v3
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks
+$PY paddock_layer.py merge --in-dir $V/paddocks --retried $V/cells_retry.csv \
+    --out /g/data/xe2/cb8590/paddock-species-national-9km/national_paddocks_2017_2025.gpkg

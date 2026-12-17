@@ -1,0 +1,24 @@
+#!/bin/bash
+#PBS -N do_sam
+#PBS -P xe2
+#PBS -q gpuvolta
+#PBS -l ncpus=12
+#PBS -l ngpus=1
+#PBS -l mem=48GB
+#PBS -l walltime=00:30:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# SAM point-prompt outlines for every fetched chip, one model load. gpuvolta bills 12 CPUs per GPU
+# (36 SU/h) whatever is asked. To run on CPU instead: qsub -q normal -l ncpus=8 -l mem=32GB
+# -l ngpus=0 (the script picks the device itself). No internet needed: checkpoint is on /g/data.
+set -euo pipefail
+export PROJ_NETWORK=OFF NUMPY_MADVISE_HUGEPAGE=0
+export OMP_NUM_THREADS=${PBS_NCPUS:-1} MKL_NUM_THREADS=${PBS_NCPUS:-1}
+V=/scratch/xe2/cb8590/paddock-species-data/derived/v6_review/digitised_outlines
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks/digitised_outlines
+nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>/dev/null || echo "no GPU"
+/g/data/xe2/John/geospatenv/bin/python -u sam_outline.py --dir $V ${LIMIT:+--limit $LIMIT}
+echo "Done do_sam"

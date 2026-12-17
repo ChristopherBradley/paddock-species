@@ -28,12 +28,22 @@ set -euo pipefail
 export NUMPY_MADVISE_HUGEPAGE=0
 : "${M:?set -v M=}"
 : "${YEAR:?set -v YEAR=}"
+PRED=${PRED:-$M/pred}    # run_national.sh passes it; a predict-only re-score uses its own dir
+PY=/g/data/xe2/John/geospatenv/bin/python
 module load gdal/3.7.3
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks
+
+# PROVENANCE FIRST, BEFORE ANY OUTPUT EXISTS. Every batch GeoPackage carries the models and settings
+# that made it (provenance.py). If they are not all the same -- e.g. some batches predicted with
+# the old yield model -- refuse, so a season never silently mixes two methods. Batches written
+# before stamping existed (the released maps) count as one "unstamped" variant and pass.
+# ALLOW_MIXED_PROVENANCE=1 merges a mixed set knowingly; the stamp then lists every variant.
+PROV=$($PY provenance.py collect --glob "$PRED/p*.gpkg" ${ALLOW_MIXED_PROVENANCE:+--allow-mixed})
 
 OUT=$M/national_${YEAR}_crops.gpkg
 rm -f "$OUT"
 n=0
-for f in $M/pred/p*.gpkg; do
+for f in $PRED/p*.gpkg; do
     [ -s "$f" ] || continue
     if [ $n -eq 0 ]; then
         ogr2ogr -f GPKG "$OUT" "$f" -nln crops -lco SPATIAL_INDEX=NO
@@ -44,7 +54,8 @@ for f in $M/pred/p*.gpkg; do
     [ $((n % 25)) -eq 0 ] && echo "merged $n chunks"
 done
 echo "merged $n chunks"
-[ "$n" -gt 0 ] || { echo "FATAL: no non-empty $M/pred/p*.gpkg to merge" >&2; exit 1; }
+[ "$n" -gt 0 ] || { echo "FATAL: no non-empty $PRED/p*.gpkg to merge" >&2; exit 1; }
+$PY provenance.py stamp-json "$OUT" --step merge <<< "$PROV"
 
 echo "building spatial index"
 ogrinfo "$OUT" -sql "SELECT CreateSpatialIndex('crops','geom')" >/dev/null

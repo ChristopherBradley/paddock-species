@@ -1,0 +1,27 @@
+#!/bin/bash
+#PBS -N trial10km_sam
+#PBS -P xe2
+#PBS -q gpuvolta
+#PBS -l ncpus=12
+#PBS -l ngpus=1
+#PBS -l mem=90GB
+#PBS -l jobfs=50GB
+#PBS -l walltime=01:00:00
+#PBS -l storage=gdata/xe2+gdata/v10+gdata/ka08+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+set -euo pipefail
+export PROJ_NETWORK=OFF
+export DATACUBE_CONFIG_PATH=/g/data/v10/public/modules/dea/20231204/datacube.conf
+PY=/g/data/xe2/John/geospatenv/bin/python
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks
+
+nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || true
+
+$PY samgeo_segment.py all --lat -34.73 --lon 147.16 --half-m 5000 \
+    --start 2024-01-01 --end 2024-12-31 \
+    --outdir /scratch/xe2/cb8590/paddock-species-data/derived/trial10km/samgeo \
+    --stub trial10km_2024
+echo "Done trial10km_sam"

@@ -17,4 +17,4 @@
 # GeoPackage) in-process once a year finishes.
 export NUMPY_MADVISE_HUGEPAGE=0
 export PROJ_NETWORK=OFF
-exec bash /scratch/xe2/cb8590/paddock-species-data/derived/orch/multiyear_9km.sh
+exec bash /home/147/cb8590/Projects/paddock-species/src/paddocks/orch/multiyear_9km.sh

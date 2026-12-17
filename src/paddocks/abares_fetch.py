@@ -6,7 +6,8 @@ reference series, and the only one that covers 2020 and 2021.
 WHY BOTH ABARES AND ABS. They are not the same measurement and disagreeing with one is not the
 same as disagreeing with the other:
 
-* **ABS `AG_BROADACRE`** is a survey/census of what farmers reported sowing, published at **SA2**
+* **ABS `AG_BROADACRE`** is crop area from satellite crop maps (Digital Agriculture Services) plus levy
+  records, not a survey/census (ABS Broadacre Crops methodology 2023-24), published at **SA2**
   resolution — fine enough to compare against a 100 km map tile — but the current dataflow starts
   at **2022-23**, because ABS discontinued `Agricultural Commodities` (7121.0) and replaced it
   with `Australian Agriculture` in June 2024.

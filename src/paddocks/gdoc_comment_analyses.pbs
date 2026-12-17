@@ -1,0 +1,17 @@
+#!/bin/bash
+#PBS -N my_gdoc
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=2
+#PBS -l mem=9GB
+#PBS -l walltime=01:30:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+# The two parts of gdoc_comment_analyses.py that read the national maps: nine final GeoPackages
+# (attributes only) and the 2024 classified polygons with geometry. The light parts run first on a
+# login node and the report step here stitches all sections together.
+export NUMPY_MADVISE_HUGEPAGE=0 PROJ_NETWORK=OFF OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks
+PYTHONPATH=/scratch/xe2/cb8590/pylib_openpyxl /g/data/xe2/cb8590/miniconda/envs/shelterbelts/bin/python gdoc_comment_analyses.py maps sa2shares report

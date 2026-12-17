@@ -1,0 +1,21 @@
+#!/bin/bash
+#PBS -N qtest
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=1
+#PBS -l mem=4GB
+#PBS -l walltime=00:05:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+set -uo pipefail
+echo "=== which qstat/qsub ==="; which qstat qsub || echo "NOT FOUND"
+echo "=== qstat -u cb8590 ==="; qstat -u cb8590 2>&1 | head -20
+echo "=== qstat rc=$? ==="
+echo "=== qstat -u cb8590 -w names ==="; qstat -u cb8590 -w 2>&1 | awk 'NR>5 {print $4}' | head
+echo "=== qsub a trivial child ==="
+CJ=$(echo -e '#!/bin/bash\n#PBS -P xe2\n#PBS -q normalbw\n#PBS -l ncpus=1,mem=4GB,walltime=00:01:00\n#PBS -l storage=scratch/xe2\n#PBS -o /scratch/xe2/cb8590/paddock-species-logs/\n#PBS -e /scratch/xe2/cb8590/paddock-species-logs/\nsleep 5; echo child ok' > /home/147/cb8590/Projects/paddock-species/src/paddocks/orch/child.pbs; qsub -N qtest_child /home/147/cb8590/Projects/paddock-species/src/paddocks/orch/child.pbs 2>&1)
+echo "child submit: $CJ"
+sleep 20
+echo "=== qstat again (can I see my own child?) ==="; qstat -u cb8590 2>&1 | head -20

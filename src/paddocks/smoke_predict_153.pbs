@@ -1,0 +1,127 @@
+#!/bin/bash
+#PBS -N smoke_pred153
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=2
+#PBS -l mem=16GB
+#PBS -l walltime=01:00:00
+#PBS -l storage=gdata/xe2+gdata/v10+gdata/ka08+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# ONE REAL TILE before any batch job with the 153-feature yield models (NEXT_STEPS.md section 2.2
+# item 5; memory multi-source-model-bundle-silent-nan: a two-source bundle with a source missing
+# predicts garbage, not an error). Needs fit_yield_153.pbs to have run.
+#
+# Two runs of predict_tile.py on the same tile (default the Fig. 1 tile, Riverina NSW, 2024):
+#   old  the released configuration: one 51-feature cereal model, no new flags
+#   new  run_national.sh's PREDICT_ARGS: cereal + legume 153-feature models, --amp-all-polygons,
+#        --write-features
+# and three checks, printed at the end:
+#   1. n_feat_present and the yield features present per scored polygon are 153 (not 51 or 102);
+#   2. new vs old: pred and class probabilities identical on every classified polygon (the wider
+#      read of --amp-all-polygons should not move them), yield on Cereal AND Legume, ndvi_amp on
+#      every polygon; read/zonal seconds of each run = the measured cost of --amp-all-polygons;
+#   3. old vs the released 2024 map on /g/data (rows the boundary steps left untouched): same pred
+#      and yield_tha, i.e. today's datacube still reproduces the release (DEA reprocessing check).
+# Outputs in $OUT (scratch); aggregate map attributes only, no trial data.
+#
+# COST. One 9 km tile is ~93 s of predict per run (FUSED_PREDICT_BENCHMARK.md) plus model load and
+# datacube connection; check 3 scans one 3 GB GeoPackage. ~10-15 min. 16 GB on normalbw bills as
+# 2 cores at 1.25 SU/h: ~0.5 SU, at most 2.5 SU at the 1 h limit.
+#
+#   qsub src/paddocks/smoke_predict_153.pbs                     # Fig. 1 tile
+#   qsub -v STUB=nlum9_2024_r314_c396 src/paddocks/smoke_predict_153.pbs
+set -euo pipefail
+export PROJ_NETWORK=OFF
+export NUMPY_MADVISE_HUGEPAGE=0
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+export DATACUBE_CONFIG_PATH=/g/data/v10/public/modules/dea/20231204/datacube.conf
+PY=/g/data/xe2/John/geospatenv/bin/python
+D=/scratch/xe2/cb8590/paddock-species-data/derived
+GD=/g/data/xe2/cb8590/paddock-species-national-9km
+STUB=${STUB:-nlum9_2024_r314_c396}
+YEAR=$(echo $STUB | cut -d_ -f2)
+M=$D/national${YEAR}_9km
+OUT=${OUT:-$D/smoke_predict_153/$STUB}
+CLF=$D/models/group3_map_sharma6.joblib
+NEW_YIELD="$D/models/cereal_yield_153.joblib $D/models/legume_yield_153.joblib"
+GATES="--max-area-ha 300 --crop-gate-amp 0.35 --crop-gate-shape $D/models/phenology_gate.joblib --shape-gate-skip-classes Canola Cereal Legume"
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks
+for f in $CLF $NEW_YIELD $D/models/cereal_yield.joblib; do [ -s "$f" ] || { echo "missing $f (run fit_yield_153.pbs first)" >&2; exit 1; }; done
+mkdir -p $OUT
+rm -f $OUT/old.gpkg $OUT/new.gpkg $OUT/new_features.parquet $OUT/timings_*.csv
+awk -F, -v s=$STUB 'NR==1 || $0 ~ "^"s"," || $0 ~ ","s","' $M/aois.csv > $OUT/aoi.csv
+[ $(wc -l < $OUT/aoi.csv) -eq 2 ] || { echo "stub $STUB not found once in $M/aois.csv" >&2; exit 1; }
+
+echo "==== old (released configuration) $(date +%T)"
+$PY predict_tile.py --aois $OUT/aoi.csv --polydir $M/samgeo --model $CLF --no-zarr $GATES \
+    --yield-model $D/models/cereal_yield.joblib --timings $OUT/timings_old.csv --out $OUT/old.gpkg
+echo "==== new (153-feature cereal + legume, every polygon's ndvi_amp, features kept) $(date +%T)"
+$PY predict_tile.py --aois $OUT/aoi.csv --polydir $M/samgeo --model $CLF --no-zarr $GATES \
+    --yield-model $NEW_YIELD --amp-all-polygons --write-features \
+    --timings $OUT/timings_new.csv --out $OUT/new.gpkg
+
+echo "==== checks $(date +%T)"
+$PY - "$OUT" "$GD/national_${YEAR}_crops_final.gpkg" "$STUB" <<'PYEOF'
+import sys
+import geopandas as gpd
+import numpy as np
+import pandas as pd
+out, released, stub = sys.argv[1:4]
+old = gpd.read_file(f"{out}/old.gpkg", ignore_geometry=True)
+new = gpd.read_file(f"{out}/new.gpkg", ignore_geometry=True)
+fails = []
+
+print("\n1. FEATURES PRESENT (expect 153 on classified polygons)")
+cls = new[new.n_feat_present.notna()]
+print(f"   n_feat_present: median {cls.n_feat_present.median():.0f}, min {cls.n_feat_present.min():.0f}, "
+      f"max {cls.n_feat_present.max():.0f} over {len(cls)} polygons")
+if cls.n_feat_present.median() < 150:
+    fails.append("n_feat_present far below 153: a source is missing")
+print("   (the yield-feature counts per class are in the 'YIELD (...)' lines of the new run above)")
+
+print("\n2. NEW vs OLD on the same tile")
+key = ["poly_idx", "area_ha"]
+o = old[old.poly_idx.notna()].set_index(key)
+n = new[new.poly_idx.notna()].set_index(key)
+both = o.index.intersection(n.index)
+print(f"   classified-path polygons: old {len(o)}, new {len(n)}, matched {len(both)}")
+for c in ["pred", "confidence", "p_canola", "p_cereal", "p_legume", "abstain_reason", "n_obs", "clear_frac"]:
+    a, b = o.loc[both, c], n.loc[both, c]
+    d = int((~((a == b) | (a.isna() & b.isna()))).sum())
+    print(f"   {c:15s} differs on {d} of {len(both)}")
+    if c in ("pred", "p_cereal") and d:
+        fails.append(f"{c} moved on {d} polygons with --amp-all-polygons (wider read)")
+for crop in ["Cereal", "Legume", "Canola"]:
+    yo = old.loc[old.pred == crop, "yield_tha"]
+    yn = new.loc[new.pred == crop, "yield_tha"]
+    print(f"   yield {crop:6s}: old {yo.notna().sum():4d} scored, median {yo.median():.2f} | "
+          f"new {yn.notna().sum():4d} scored, median {yn.median():.2f} t/ha")
+if (new.pred == "Legume").any() and new.loc[new.pred == "Legume", "yield_tha"].notna().sum() == 0:
+    fails.append("legume polygons but no legume yield")
+for name, g in [("old", old), ("new", new)]:
+    miss = g.loc[g.ndvi_amp.isna(), "abstain_reason"].fillna("").value_counts().to_dict()
+    print(f"   ndvi_amp {name}: on {g.ndvi_amp.notna().sum()} of {len(g)}; missing by reason {miss}")
+t_old, t_new = pd.read_csv(f"{out}/timings_old.csv"), pd.read_csv(f"{out}/timings_new.csv")
+for c in ["px", "n_scenes", "read_s", "zonal_s", "total_s"]:
+    print(f"   {c:8s} old {t_old[c].sum():>10} new {t_new[c].sum():>10}")
+print(f"   --amp-all-polygons + two yield models + features: total time x{t_new.total_s.sum() / t_old.total_s.sum():.2f}")
+
+print("\n3. OLD vs THE RELEASED MAP (rows the boundary steps left untouched)")
+rel = gpd.read_file(released, layer="crops", ignore_geometry=True, where=f"stub = '{stub}'")
+rel = rel[rel.boundary_action.isna() & rel.overlap_merge_n.isna() & rel.clip_ha.isna()
+          & rel.poly_idx.notna()].set_index(key)
+both = rel.index.intersection(o.index)
+print(f"   released rows of this tile left untouched: {len(rel)}, matched to today's old run: {len(both)}")
+for c in ["pred", "p_cereal", "yield_tha", "ndvi_amp"]:
+    a, b = rel.loc[both, c], o.loc[both, c]
+    d = int((~((a == b) | (a.isna() & b.isna()))).sum())
+    print(f"   {c:10s} differs on {d} of {len(both)}")
+
+print("\nRESULT: " + ("PASS" if not fails else "CHECK: " + "; ".join(fails)))
+PYEOF
+$PY provenance.py show $OUT/new.gpkg
+ls -la $OUT
+echo "Done smoke_predict_153"

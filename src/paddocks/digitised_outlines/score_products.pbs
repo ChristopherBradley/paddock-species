@@ -1,0 +1,23 @@
+#!/bin/bash
+#PBS -N do_score
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=1
+#PBS -l mem=8GB
+#PBS -l walltime=00:40:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# Score the annual segments, annual crop map, multi-year field layer and FTW against the reference
+# outlines. RATINGS=<csv> uses Claude's ratings (pilot); REVIEWED=1 uses Chris's checked layer.
+set -euo pipefail
+export PROJ_NETWORK=OFF NUMPY_MADVISE_HUGEPAGE=0 OMP_NUM_THREADS=1
+LABEL=${LABEL:-pilot}
+V=/scratch/xe2/cb8590/paddock-species-data/derived/v6_review/digitised_outlines
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks/digitised_outlines
+if [ -n "${REVIEWED:-}" ]; then SRC="--reviewed"; TAG=reviewed; else SRC="--ratings $RATINGS"; TAG=claude; fi
+/g/data/xe2/cb8590/miniconda/envs/species/bin/python -u score_products.py --dir $V $SRC --label $LABEL \
+    --out-csv $V/scores_${LABEL}_${TAG}.csv --out-json $V/scores_${LABEL}_${TAG}.json
+echo "Done do_score"

@@ -14,6 +14,13 @@ everything else.
         --sites .../nvt_trials_labeled.csv --ftw .../ftw_2024_sites_SENSITIVE.gpkg \
         --sam .../national_2024_crops_final.gpkg --out-dir .../ftw/examples --per-state 8
 
+Both panels apply the SAME retention filter (--min-ha/--max-ha/--max-compactness, the
+pipeline's own 5-300 ha and compactness <= 8), recomputed from geometry for both sources so
+neither is judged on the other's stored columns. This matters: the released SAM map already
+had that filter applied in production, so drawing FTW raw against it was not a like-for-like
+picture. --filter-mode dim (default) keeps failing polygons visible but faint, which shows
+what each source proposes AND what survives; drop hides them; off restores the old behaviour.
+
 Runs on a login node: each site is one small dc.load (about 2 km square at 10 m). Every output
 carries a TrialCode and coordinates, so every file is SENSITIVE and stays on /scratch.
 """
@@ -26,6 +33,8 @@ import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+
+from ftw_panels import ftw_for_year, filter_caption, year_grid  # noqa: E402
 
 ALBERS = "EPSG:3577"
 FMASK_CLEAR = 1
@@ -73,19 +82,65 @@ def clearest_rgb(dc, x0, x1, y0, y1, start, end):
     return rgb, ext, str(ds.time.values[i])[:10]
 
 
+def select_ftw(g, label, year=0):
+    """Keep one FTW label class and one annual vintage.
+
+    FTW ships three classes -- `field`, `field_boundaries` (hairline strips between fields,
+    median area 0.0 ha) and `non_field_background` -- and one complete layer PER YEAR. Drawing
+    the file as fetched therefore stacks ~10x more polygons than there are fields, twice over,
+    which reads as catastrophic fragmentation and is nothing of the sort. ftw_compare.py's
+    numbers have always selected `field` + one year; this is the same selection for the plots.
+    """
+    n0 = len(g)
+    if label != "all" and "label" in g.columns:
+        g = g[g.label == label]
+    if year and "time" in g.columns:
+        g = g[pd.to_datetime(g["time"], errors="coerce").dt.year == year]
+    print(f"FTW: {n0} polygons -> {len(g)} after label={label}, year={year or 'all'}", flush=True)
+    return g.copy()
+
+
+def tag_filter(g, min_ha, max_ha, max_compact):
+    """Recompute area, compactness and pass/fail from geometry, for either source.
+
+    Deliberately not trusting stored columns: the released SAM map carries its own area_ha
+    and compactness from production, FTW carries none, and a comparison where each side is
+    measured by a different ruler is the thing this filter exists to stop.
+    """
+    if not len(g):
+        g["area_ha"] = []
+        g["compactness"] = []
+        g["passes_filter"] = []
+        return g
+    g["area_ha"] = g.geometry.area / 1e4
+    g["compactness"] = g.geometry.length / np.sqrt(g.geometry.area)
+    g["passes_filter"] = g.area_ha.between(min_ha, max_ha) & (g.compactness <= max_compact)
+    return g
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--detail", required=True)
     ap.add_argument("--sites", required=True)
     ap.add_argument("--ftw", required=True)
-    ap.add_argument("--sam", required=True)
+    ap.add_argument("--sam", required=True, nargs="+", metavar="YEAR=PATH",
+                    help="released map per year, e.g. 2024=/path/2024.gpkg 2025=/path/2025.gpkg")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--per-state", type=int, default=8)
     ap.add_argument("--half-m", type=float, default=1000.0, help="half-width of the drawn box")
-    ap.add_argument("--start", default="2024-08-01")
-    ap.add_argument("--end", default="2024-10-15")
+    ap.add_argument("--season-start", default="08-01", help="MM-DD, applied within each year")
+    ap.add_argument("--season-end", default="10-15", help="MM-DD, applied within each year")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--no-imagery", action="store_true")
+    ap.add_argument("--min-ha", type=float, default=MIN_HA)
+    ap.add_argument("--max-ha", type=float, default=MAX_HA)
+    ap.add_argument("--max-compactness", type=float, default=MAX_COMPACT)
+    ap.add_argument("--filter-mode", choices=["off", "dim", "drop"], default="dim",
+                    help="how to treat polygons failing the retention filter")
+    ap.add_argument("--ftw-label", default="field",
+                    help="FTW label class to draw; 'all' keeps every class")
+    ap.add_argument("--ftw-years", type=int, nargs="+", default=None,
+                    help="FTW vintages to draw as rows; defaults to the --sam years")
     a = ap.parse_args()
 
     import geopandas as gpd
@@ -98,9 +153,13 @@ def main():
     print(f"{len(S)} sites: " + ", ".join(f"{k} {v}" for k, v in S.outcome.value_counts().items()), flush=True)
 
     ftw = gpd.read_file(a.ftw).to_crs(ALBERS)
-    ftw["area_ha"] = ftw.geometry.area / 1e4
-    ftw["compactness"] = ftw.geometry.length / np.sqrt(ftw.geometry.area)
-    ftw["passes_filter"] = ftw.area_ha.between(MIN_HA, MAX_HA) & (ftw.compactness <= MAX_COMPACT)
+    ftw = select_ftw(ftw, a.ftw_label)
+    sam_maps = dict(kv.split("=", 1) for kv in a.sam)
+    sam_maps = {int(k): v for k, v in sam_maps.items()}
+    years = a.ftw_years or sorted(sam_maps)
+    missing = [y for y in years if y not in sam_maps]
+    assert not missing, f"no --sam map given for year(s) {missing}"
+    print(f"years: {years}", flush=True)
 
     dc = None
     if not a.no_imagery:
@@ -114,53 +173,49 @@ def main():
     for k, r in pts.iterrows():
         x, y = r.geometry.x, r.geometry.y
         aoi = box(x - a.half_m, y - a.half_m, x + a.half_m, y + a.half_m)
-        f = ftw[ftw.intersects(aoi)].copy()
-        s = gpd.read_file(a.sam, bbox=aoi.bounds).to_crs(ALBERS)
-        s = s[s.intersects(aoi)].copy()
-        for g in (f, s):
-            g["TrialCode"] = r.TrialCode
-            g["contains_trial"] = g.geometry.contains(r.geometry)
-        out_ftw.append(f)
-        out_sam.append(s)
+        rows, notes = [], []
+        for year in years:
+            f = ftw_for_year(ftw, year)
+            f = f[f.intersects(aoi)].copy()
+            s_ = gpd.read_file(sam_maps[year], bbox=aoi.bounds).to_crs(ALBERS)
+            s_ = s_[s_.intersects(aoi)].copy()
+            f = tag_filter(f, a.min_ha, a.max_ha, a.max_compactness)
+            s_ = tag_filter(s_, a.min_ha, a.max_ha, a.max_compactness)
+            for g in (f, s_):
+                g["TrialCode"] = r.TrialCode
+                g["year"] = year
+                g["contains_trial"] = g.geometry.contains(r.geometry)
+            out_ftw.append(f)
+            out_sam.append(s_)
+
+            fc, sc = f[f.contains_trial], s_[s_.contains_trial]
+            fa = (f", containing {fc.area_ha.iloc[0]:.0f} ha"
+                  f"{'' if fc.passes_filter.iloc[0] else ' (fails filter)'}" if len(fc) else ", no containing polygon")
+            if len(sc):
+                lab = sc.pred.iloc[0] if pd.notna(sc.pred.iloc[0]) else sc.abstain_reason.iloc[0]
+                sa = f", containing {sc.area_ha.iloc[0]:.0f} ha, {lab}"
+            else:
+                sa = ", no containing polygon"
+            notes.append(f"{year}: FTW{fa} | SAM{sa}")
+
+            rgb, ext, date = (None, None, None)
+            if dc is not None:
+                try:
+                    rgb, ext, date = clearest_rgb(dc, x - a.half_m, x + a.half_m,
+                                                  y - a.half_m, y + a.half_m,
+                                                  f"{year}-{a.season_start}", f"{year}-{a.season_end}")
+                except Exception as e:
+                    print(f"  imagery failed at {r.TrialCode} {year}: {type(e).__name__}", flush=True)
+            rows.append({"year": year, "x": x, "y": y, "rgb": rgb, "ext": ext, "date": date,
+                         "ftw": f, "sam": s_, "ftw_note": fa, "sam_note": sa})
+
         out_aoi.append(gpd.GeoDataFrame({"TrialCode": [r.TrialCode], "crop": [r.crop], "state": [r.state],
                                          "outcome": [r.outcome]}, geometry=[aoi], crs=ALBERS))
-
-        fc = f[f.contains_trial]
-        sc = s[s.contains_trial]
-        fa = f"{fc.area_ha.iloc[0]:.0f} ha{'' if fc.passes_filter.iloc[0] else ', fails filter'}" if len(fc) else "none"
-        if len(sc):
-            sa = f"{sc.area_ha.iloc[0]:.0f} ha, {sc.pred.iloc[0] if pd.notna(sc.pred.iloc[0]) else sc.abstain_reason.iloc[0]}"
-        else:
-            sa = "none"
-
-        rgb, ext, date = (None, None, None)
-        if dc is not None:
-            try:
-                rgb, ext, date = clearest_rgb(dc, x - a.half_m, x + a.half_m, y - a.half_m, y + a.half_m, a.start, a.end)
-            except Exception as e:
-                print(f"  imagery failed at {r.TrialCode}: {type(e).__name__}", flush=True)
-        fig, axes = plt.subplots(1, 2, figsize=(13, 6.6))
-        for ax, g, col, name, note in [(axes[0], f, "magenta", "Fields of the World", fa),
-                                       (axes[1], s, "cyan", "SAM (released map)", sa)]:
-            if rgb is not None:
-                ax.imshow(rgb, extent=ext, interpolation="nearest")
-            if len(g):
-                g.boundary.plot(ax=ax, color=col, linewidth=1.2)
-                gc = g[g.contains_trial]
-                if len(gc):
-                    gc.boundary.plot(ax=ax, color=col, linewidth=3)
-            ax.plot(x, y, "o", mfc="yellow", mec="black", ms=9)
-            ax.set_xlim(x - a.half_m, x + a.half_m)
-            ax.set_ylim(y - a.half_m, y + a.half_m)
-            ax.set_title(f"{name}: {len(g)} polygons, containing {note}", fontsize=11)
-            ax.set_xticks([])
-            ax.set_yticks([])
-        fig.suptitle(f"{r.TrialCode} ({r.crop}, {r.state}, {r.outcome}){'' if date is None else ', S2 ' + date}",
-                     fontsize=13, fontweight="bold")
-        fig.tight_layout()
-        fig.savefig(os.path.join(a.out_dir, f"ftw_vs_sam_{r.state}_{r.TrialCode}_SENSITIVE.png"), dpi=110)
-        plt.close(fig)
-        print(f"  {k + 1}/{len(pts)} {r.TrialCode} {r.state} {r.outcome}: FTW {fa} | SAM {sa}", flush=True)
+        sup = (f"{r.TrialCode} ({r.crop}, {r.state}, {r.outcome}) \u2014 "
+               f"{filter_caption(a.min_ha, a.max_ha, a.max_compactness, a.filter_mode)}")
+        year_grid(rows, sup, os.path.join(a.out_dir, f"ftw_vs_sam_{r.state}_{r.TrialCode}_SENSITIVE.png"),
+                  a.half_m, a.filter_mode, point=True, dpi=110)
+        print(f"  {k + 1}/{len(pts)} {r.TrialCode} {r.state} {r.outcome}: " + " || ".join(notes), flush=True)
 
     gp = os.path.join(a.out_dir, "ftw_vs_sam_examples_SENSITIVE.gpkg")
     if os.path.exists(gp):

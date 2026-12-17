@@ -1,0 +1,43 @@
+#!/bin/bash
+#PBS -N do_fetch
+#PBS -P xe2
+#PBS -q copyq
+#PBS -l ncpus=1
+#PBS -l mem=12GB
+#PBS -l walltime=03:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# Digitised-outline check, downloads (copyq is the only queue with internet):
+#  1. Esri World Imagery chips + capture metadata for the sample points (WHICH=pilot|main|all)
+#  2. Fields of the World polygons (2024 and 2025, all labels) around the same points.
+# No NVT data: the points come from sample_points.py (NLUM frame). Both steps skip what exists.
+set -euo pipefail
+export PROJ_NETWORK=OFF NUMPY_MADVISE_HUGEPAGE=0 OMP_NUM_THREADS=1
+WHICH=${WHICH:-pilot}
+D=/scratch/xe2/cb8590/paddock-species-data/derived
+V=$D/v6_review/digitised_outlines
+SP=/g/data/xe2/cb8590/miniconda/envs/species/bin/python
+GP=/g/data/xe2/John/geospatenv/bin/python
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks/digitised_outlines
+
+$SP -u fetch_chips.py --points $V/sample/sample_points.csv --out $V --which $WHICH || echo "WARNING: some chips FAILED (see chips.csv); FTW step continues"
+
+$SP -c "
+import pandas as pd
+p = pd.read_csv('$V/sample/sample_points.csv')
+p = p if '$WHICH' == 'all' else p[p['$WHICH']]
+p[['pid', 'lat', 'lon']].to_csv('$V/ftw_sites_$WHICH.csv', index=False)
+print(len(p), 'points for FTW')
+"
+cd ..
+$GP -u ftw_compare.py fetch --index $D/ftw/ftw_file_index.csv --sites $V/ftw_sites_$WHICH.csv \
+    --buffer-m 1300 --out $V/ftw_$WHICH.gpkg --stage-dir $V/ftw_stage
+$GP -c "
+import geopandas as gpd
+g = gpd.read_file('$V/ftw_$WHICH.gpkg')
+print(len(g), 'polygons'); print(g.groupby([g.time.astype(str).str[:4], 'label']).size())
+"
+echo "Done do_fetch"

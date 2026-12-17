@@ -85,7 +85,26 @@ MODEL=${MODEL:-$D/models/group3_map_sharma6.joblib}
 # during the second year. The .gpkg predictions are unaffected; a zarr can be rebuilt for any year
 # by re-running predict over that year's composites, which are kept.
 PREDICT_EXTRA=${PREDICT_EXTRA:-}
-PREDICT_ARGS="--max-area-ha 300 --crop-gate-amp 0.35 --crop-gate-shape $D/models/phenology_gate.joblib --shape-gate-skip-classes Canola Cereal Legume --yield-model $D/models/cereal_yield.joblib $PREDICT_EXTRA"
+# Yield models, one per crop (NEXT_STEPS.md section 2, user decision 2026-11-19): the classifier's
+# own 153 features, cereal and legume, fitted by fit_yield_153.pbs. The nine released maps were made
+# with YIELD_MODELS=$D/models/cereal_yield.joblib (51 features, cereal only); set that to reproduce
+# them. output/LAYER_PROVENANCE.md says which layer came from which.
+YIELD_MODELS=${YIELD_MODELS:-"$D/models/cereal_yield_153.joblib $D/models/legume_yield_153.joblib"}
+# --amp-all-polygons: ndvi_amp on every polygon, the size-filtered ones too (user request
+# 2026-12-11); it widens the read to cover them, see predict_tile.py. --write-features keeps the
+# 153-column feature matrix per batch (<batch>_features.parquet, one file per batch) so a later
+# yield model is a re-score, not another datacube pass.
+PREDICT_ARGS="--max-area-ha 300 --crop-gate-amp 0.35 --crop-gate-shape $D/models/phenology_gate.joblib --shape-gate-skip-classes Canola Cereal Legume --yield-model $YIELD_MODELS --amp-all-polygons --write-features $PREDICT_EXTRA"
+# Where predictions go. A predict-only re-score of a season whose SAM polygons exist (NEXT_STEPS.md
+# section 2.3) needs a FRESH directory, because `sampredict` skips every tile already listed in
+# $PRED/sp<k>/done_stubs.txt. Re-score, e.g.:
+#   YEAR=2024 M=$D/national2024_9km PRED=$D/national2024_9km/pred153 SP_NODEP=1 WORKERS=4 \
+#     ORCH_EXTRA=--no-sam SP_QSUB_EXTRA="-q normalbw -l ncpus=4,ngpus=0,mem=34GB" ./run_national.sh sampredict
+# then `merge` with the same PRED. merge refuses a season whose batches were made by different
+# models (provenance.py collect).
+PRED=${PRED:-$M/pred}
+ORCH_EXTRA=${ORCH_EXTRA:-}       # segment_predict.py flags, e.g. --no-sam for a predict-only pass
+SP_QSUB_EXTRA=${SP_QSUB_EXTRA:-} # extra qsub flags for sampredict jobs (queue/resources)
 PER_SAM=${PER_SAM:-8}          # presegment chunks per SAM job -> 40 GPU jobs
 LANES=${LANES:-64}             # max presegment/predict jobs running at once (datacube pooler)
 # JOBPFX: prefix for every PBS job name this run submits, AND for the live-job guards that read
@@ -258,7 +277,12 @@ sampredict)
     # destroyed the instant their dependency is met (the long note in `presegment`), and a
     # launcher that re-runs this every few minutes needs no dependency at all. Without SP_NODEP
     # the group is chained (afterany) to its chunks' presegment jobs from chunkjobs.txt, as before.
-    mkdir -p $M/sam $M/pred
+    # Every model must exist before any job is queued: predict_tile.py would fail on load in
+    # every batch of every group otherwise.
+    for f in $MODEL $YIELD_MODELS; do
+        [ -s "$f" ] || { echo "REFUSING: model $f does not exist (yield models: fit_yield_153.pbs)" >&2; exit 1; }
+    done
+    mkdir -p $M/sam $PRED
     MAXQ=${MAXQ:-180}
     inq=$(qstat -u cb8590 2>/dev/null | awk 'NR>5' | wc -l)
     room=$(( MAXQ - inq ))
@@ -275,9 +299,9 @@ fs = [os.path.join(ch, f"{b}.csv") for b in sys.argv[3:]]
 fs = [f for f in fs if os.path.exists(f)]
 pd.concat([pd.read_csv(f) for f in fs], ignore_index=True).to_csv(out, index=False)
 PYEOF
-        mkdir -p $M/pred/sp$k
+        mkdir -p $PRED/sp$k
         # state of this group: tiles left to predict, composites still missing
-        read -r left missing <<< "$($PY - "$M/sam/s$k.csv" "$M/pred/sp$k/done_stubs.txt" "$POLY" <<'PYEOF'
+        read -r left missing <<< "$($PY - "$M/sam/s$k.csv" "$PRED/sp$k/done_stubs.txt" "$POLY" <<'PYEOF'
 import sys, os, pandas as pd
 aois, done_p, poly = sys.argv[1:4]
 stubs = pd.read_csv(aois).stub.tolist()
@@ -299,8 +323,8 @@ PYEOF
             echo "STOPPING at sp_s$k -- queue at MAXQ=$MAXQ; re-run '$0 sampredict' when it drains (skips done and live groups)"
             break
         fi
-        JID=$(qsub $DEP -l walltime=${SP_WALLTIME:-06:00:00} \
-              -v "AOIS=$M/sam/s$k.csv,OUTDIR=$POLY,PREDDIR=$M/pred/sp$k,MODEL=$MODEL,WORKERS=${WORKERS:-11},SAM_EXTRA=$SAM_EXTRA,EXTRA_ARGS=$PREDICT_ARGS" \
+        JID=$(qsub $DEP $SP_QSUB_EXTRA -l walltime=${SP_WALLTIME:-06:00:00} \
+              -v "AOIS=$M/sam/s$k.csv,OUTDIR=$POLY,PREDDIR=$PRED/sp$k,MODEL=$MODEL,WORKERS=${WORKERS:-11},SAM_EXTRA=$SAM_EXTRA,EXTRA_ARGS=$PREDICT_ARGS,ORCH_EXTRA=$ORCH_EXTRA" \
               -N ${JOBPFX}sp_s$k sampredict.pbs)
         for b in $part; do echo "$b ${JID%%.*}" >> $M/sam/jobmap.txt; done
         echo "sp_s$k ${JID%%.*} $(date +%FT%T) left=$left" >> $M/sam/spjobs.txt
@@ -325,11 +349,11 @@ status)
     # national2023 right after `presegment`, before `predict` had created $M/pred. Silent to
     # `status`'s caller too: no error text, just a dead script. Both mkdirs are idempotent no-ops
     # once the later stage creates the directory for real.
-    mkdir -p $POLY $M/pred
+    mkdir -p $POLY $PRED
     n=$(( $(wc -l < $AOIS) - 1 ))
     nc=$(find $POLY -maxdepth 1 -name '*.tif' ! -name '*_segment.tif' 2>/dev/null | wc -l)
     ns=$(find $POLY -maxdepth 1 -name '*_filt.gpkg' 2>/dev/null | wc -l)
-    np=$(find $M/pred -maxdepth 1 -name 'p*.gpkg' 2>/dev/null | wc -l)
+    np=$(find $PRED -maxdepth 1 -name 'p*.gpkg' 2>/dev/null | wc -l)
     ncc=$(find $CH -maxdepth 1 -name 'p*.csv' 2>/dev/null | wc -l)
     echo "AOIs:        $n tiles"
     printf "composites:  %d (%.1f %%)\n" $nc $(echo "$nc $n" | awk '{print 100*$1/$2}')
@@ -345,7 +369,7 @@ status)
     echo "queue:       $q jobs ($r running)"
     # A count of files is not a count of FINISHED WORK. Report the two ways a chunk can be
     # quietly incomplete: never segmented, and — the one that actually bit — predicted anyway.
-    $PY - "$CH" "$POLY" "$M/pred" <<'PYEOF'
+    $PY - "$CH" "$POLY" "$PRED" <<'PYEOF'
 import csv, glob, os, sys
 ch, poly, pred = sys.argv[1:4]
 seg = {f[:-len('_filt.gpkg')] for f in os.listdir(poly) if f.endswith('_filt.gpkg')}
@@ -387,11 +411,11 @@ PYEOF
     # sampredict writes $M/pred/sp<k>/p_<batch>.gpkg. Expose them to the p*.gpkg glob that
     # merge_national.pbs and abs_national.pbs both use. The link name MUST start with "p":
     # sp<k>_p_<batch>.gpkg matched nothing and the 2024 9 km merge merged 0 chunks (2026-09-10).
-    for f in $M/pred/sp*/p_*.gpkg; do
+    for f in $PRED/sp*/p_*.gpkg; do
         [ -f "$f" ] || continue
-        b=$(basename "$f" .gpkg); ln -sf "$f" "$M/pred/p_$(basename "$(dirname "$f")")_${b#p_}.gpkg"
+        b=$(basename "$f" .gpkg); ln -sf "$f" "$PRED/p_$(basename "$(dirname "$f")")_${b#p_}.gpkg"
     done
-    qsub -N ${JOBPFX}merge_nat -v M=$M,YEAR=$YEAR merge_national.pbs
+    qsub -N ${JOBPFX}merge_nat -v M=$M,YEAR=$YEAR,PRED=$PRED merge_national.pbs
     ;;
 boundary)
     # Post-hoc cross-tile de-duplication of the merged national file. Adjacent tiles' rasters
@@ -444,6 +468,8 @@ c.commit()
 print(f"{sys.argv[1].rsplit('/', 1)[1]}: {c.execute('SELECT COUNT(*) FROM crops').fetchone()[0]:,} polygons")
 PYEOF
         if [ -s "$STYLE" ]; then $OGR/ogr2ogr -update -append "$OUTC" "$STYLE" layer_styles; else echo "no style source at $STYLE; left unstyled"; fi
+        # ogr2ogr made a new file: carry the final map's provenance stamp into it explicitly.
+        $PY provenance.py copy "$IN" "$OUTC" --step "classified_$kind"
     done
     ls -la $M/national_${YEAR}_crops_final_classified.gpkg $M/national_${YEAR}_crops_final_good.gpkg
     ;;
@@ -473,14 +499,17 @@ summary)
     ogrinfo -q -dialect sqlite -sql \
       "SELECT touches_grid, COUNT(*) AS n, ROUND(SUM(area_ha)) AS ha \
        FROM crops GROUP BY touches_grid" "$OUT"
-    if ogrinfo -q -so "$OUT" crops | grep -q yield_tha_calibrated; then
+    if ogrinfo -q -so "$OUT" crops | grep -q yield_tha; then
         echo
-        echo "== cereal yield (calibrated t/ha) =="
+        echo "== yield by class (trial-scale t/ha) =="
         ogrinfo -q -dialect sqlite -sql \
-          "SELECT COUNT(*) AS n_scored, ROUND(AVG(yield_tha_calibrated),2) AS mean_tha, \
+          "SELECT pred, COUNT(*) AS n_scored, ROUND(AVG(yield_tha),2) AS mean_tha, \
                   ROUND(SUM(area_ha)) AS ha_scored \
-           FROM crops WHERE yield_tha_calibrated IS NOT NULL" "$OUT"
+           FROM crops WHERE yield_tha IS NOT NULL GROUP BY pred" "$OUT"
     fi
+    echo
+    echo "== provenance =="
+    $PY provenance.py show "$OUT"
     ;;
 cost)
     grep -h "Service Units" /scratch/xe2/cb8590/paddock-species-logs/*.OU 2>/dev/null \

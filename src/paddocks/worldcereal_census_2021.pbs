@@ -1,0 +1,24 @@
+#!/bin/bash
+#PBS -N wc_census21
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=1
+#PBS -l mem=8GB
+#PBS -l walltime=02:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# WorldCereal 2021 against every field centroid of the 2021 map (census, not the 250,000 sample).
+# Chris, v5 doc comment 2026-12-14: "the sentence would be simpler if we just did all of them".
+#   qsub worldcereal_census_2021.pbs
+set -uo pipefail
+export NUMPY_MADVISE_HUGEPAGE=0 PROJ_NETWORK=OFF
+PYT=/g/data/xe2/cb8590/miniconda/envs/shelterbelts/bin/python
+REPO=/home/147/cb8590/Projects/paddock-species
+C=/scratch/xe2/cb8590/paddock-species-data/derived/national2021_9km/compare
+cd $REPO/src/paddocks
+$PYT worldcereal_compare.py --centroids $C/national_2021_centroids.csv --n-sample 100000000 \
+    --out $REPO/output/WORLDCEREAL_COMPARISON_2021_9km_census.md
+echo "rc=$?"

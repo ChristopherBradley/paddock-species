@@ -1,0 +1,21 @@
+#!/bin/bash
+#PBS -N paddock_layer
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=14
+#PBS -l mem=24GB
+#PBS -l walltime=03:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# Multi-year paddock layer by boundary persistence (paddock_layer.py), one chunk of the 10 km
+# cell lattice per job.  qsub -v CHUNK=0,NCHUNKS=4 paddock_layer.pbs
+set -euo pipefail
+export NUMPY_MADVISE_HUGEPAGE=0 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+PY=/g/data/xe2/cb8590/miniconda/envs/species/bin/python
+V=/scratch/xe2/cb8590/paddock-species-data/derived/v3
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks
+CELLS=${CELLS:-$V/cells.csv}
+$PY paddock_layer.py run --cells $CELLS --out-dir $V/paddocks --chunk $CHUNK --nchunks $NCHUNKS --workers 14

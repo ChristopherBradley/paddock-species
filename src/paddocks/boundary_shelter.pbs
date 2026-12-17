@@ -1,0 +1,20 @@
+#!/bin/bash
+#PBS -N bshelter
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=14
+#PBS -l mem=24GB
+#PBS -l walltime=05:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# Field boundaries and shelter against the TERN deposit (boundary_shelter.py), one chunk per job.
+#   qsub -v LAYER=consensus,CHUNK=0,NCHUNKS=4 boundary_shelter.pbs
+set -euo pipefail
+export NUMPY_MADVISE_HUGEPAGE=0 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+PY=/g/data/xe2/cb8590/miniconda/envs/species/bin/python
+V=/scratch/xe2/cb8590/paddock-species-data/derived/v3
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks
+$PY boundary_shelter.py run --layer $LAYER --cells $V/cells.csv --out-dir $V/shelter --chunk $CHUNK --nchunks $NCHUNKS --workers 14

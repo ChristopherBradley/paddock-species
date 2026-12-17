@@ -1,0 +1,20 @@
+#!/bin/bash
+#PBS -N cons_grid
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=14
+#PBS -l mem=110GB
+#PBS -l walltime=03:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# Fields repeated between seasons by IoU threshold (0.5-0.9) and seasons (2-9), with one
+# GeoPackage per threshold (consensus_grid.py). The released consensus build took 58 GB.
+set -euo pipefail
+export NUMPY_MADVISE_HUGEPAGE=0 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+PY=/g/data/xe2/cb8590/miniconda/envs/species/bin/python
+V=/scratch/xe2/cb8590/paddock-species-data/derived/v3
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks
+$PY consensus_grid.py --out-dir $V/consensus_grid --report /home/147/cb8590/Projects/paddock-species/output/CONSENSUS_IOU_GRID.md --workers 13

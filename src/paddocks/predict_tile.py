@@ -33,9 +33,29 @@ unrecoverable from a hard label, and a national product cannot be hand-reviewed,
 the hand review used have to travel with the data instead. `touches_grid`/`dist_to_grid_m` flag
 whether a polygon sits near its own tile's edge — a candidate for a tile-grid cut, not a filter;
 every polygon ships regardless of its value (see `--grid-touch-tol-m`).
+
+YIELD. `--yield-model` takes one bundle per crop (fit_yield_model.py), e.g. a cereal and a legume
+model; each scores only the polygons the classifier called its `crop`, into the one `yield_tha`
+column. A bundle fitted from one source (the 51-feature cereal model in the released maps) is fed
+the unsuffixed frames exactly as before; a two-source bundle (the 153-feature models) is fed the
+"@indices"/"@bands" frames the classifier itself uses. Every source a yield model needs must be one
+of the classifier's, or the run stops before reading a scene.
+
+NDVI AMPLITUDE (`ndvi_amp`, p90 - p10 of the polygon's NDVI series over the dates with at least
+--min-clear-frac of its pixels clear, the --crop-gate-amp quantity) is written on every polygon
+that reaches the zonal step, including those abstained as too_few_observations, whether or not the
+gate is on. With --amp-all-polygons it is also written on area_below_min and unsegmented_blob
+polygons: they are rasterised under the classified ones and the read covers them too.
+
+PROVENANCE. The output GeoPackage is stamped (provenance.py) with the classifier, every yield model
+(file, sha256, feature set, number of features, fit date), the gates and settings, and the code
+commit, so a map says which method made its `pred` and `yield_tha`. --write-features also keeps the
+classifier's feature matrix per polygon (<out>_features.parquet) so a later yield model is a
+re-score of that table rather than another datacube pass.
 """
 import argparse
 import glob
+import json
 import os
 import time
 
@@ -246,6 +266,64 @@ def shape_gate(long, ndvi_col, SG):
     return pd.Series(out)
 
 
+def long_form(vals, s_clear, s_px, s_cols, times, min_clear_frac):
+    """Long table (TrialCode = polygon row, time, one column per value) of the polygon-dates with
+    at least `min_clear_frac` of the polygon's pixels clear, the filter every training row passed.
+    Returns (long, pi) with pi the polygon row of each kept polygon-date."""
+    keep_obs = (s_clear / np.maximum(s_px, 1)[:, None]) >= min_clear_frac
+    pi, ti = np.nonzero(keep_obs)
+    long_s = pd.DataFrame({"TrialCode": pi, "time": times[ti]})
+    for j, c in enumerate(s_cols):
+        long_s[c] = vals[pi, ti, j]
+    return long_s, pi
+
+
+def ndvi_amplitude(long, col):
+    """p90 - p10 of each polygon's NDVI series (the --crop-gate-amp quantity), indexed by polygon
+    row. A polygon with no qualifying date is absent (NaN after reindexing)."""
+    if long is None or long.empty:
+        return pd.Series(dtype=float)
+    q = long.groupby("TrialCode")[col].quantile([0.1, 0.9]).unstack()
+    return q[0.9] - q[0.1]
+
+
+def load_yield_models(paths, B, sources, classes):
+    """{crop: (path, bundle, sources)} for every --yield-model, after the checks that stop a run
+    before it reads a scene. The silent failure being guarded: a yield column the classifier's
+    zonal passes never compute is NaN on every polygon after reindexing, and HGB predicts a
+    confident yield from it anyway (memory multi-source-model-bundle-silent-nan)."""
+    import joblib
+    from provenance import bundle_sources
+    csrc = {k: list(v) for k, v in sources}
+    out = {}
+    for path in paths:
+        yb = joblib.load(path)
+        crop = yb["crop"]
+        if crop in out:
+            raise SystemExit(f"two yield models for {crop}: {out[crop][0]} and {path}")
+        if crop not in classes:
+            raise SystemExit(f"yield model {path} is for {crop}, which the classifier never predicts "
+                             f"(classes {classes})")
+        ysrc = bundle_sources(yb)
+        for k, cols in ysrc:
+            if k not in csrc or list(cols) != csrc[k]:
+                raise SystemExit(f"yield model {path} needs source {k} {list(cols)}; the classifier "
+                                 f"computes {csrc}. Its columns would all be NaN.")
+        if yb.get("bin_step") != B.get("bin_step"):
+            raise SystemExit(f"yield model {path} was binned at {yb.get('bin_step')}, the classifier "
+                             f"at {B.get('bin_step')}")
+        if len(ysrc) > 1 and len(sources) > 1:
+            unknown = [c for c in yb["columns"] if "@" not in c]
+            if unknown:
+                raise SystemExit(f"yield model {path} is multi-source but has unsuffixed columns, "
+                                 f"e.g. {unknown[:3]}")
+        out[crop] = (path, yb, ysrc)
+        print(f"yield model {crop}: {os.path.basename(path)}, {len(yb['columns'])} features from "
+              f"{[k for k, _ in ysrc]}, trained on {yb['n_train']} paddocks, median "
+              f"{yb['yield_median']:.2f} t/ha")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--aois", required=True, help="csv with stub,lat,lon,half_m,start,end,year")
@@ -256,10 +334,23 @@ def main():
                          "segmented, which produces a partial map that looks complete and "
                          "exits 0 — 63 chunks of the first national run did exactly that.")
     ap.add_argument("--model", required=True, help="joblib from fit_map_model.py")
-    ap.add_argument("--yield-model", default=None,
-                    help="joblib from fit_yield_model.py. Adds a yield_tha column, filled only "
-                         "for polygons whose predicted class matches the yield model's own "
-                         "`crop` (e.g. a Cereal-yield model scores only pred == 'Cereal' rows).")
+    ap.add_argument("--yield-model", nargs="+", action="extend", default=[],
+                    help="one or more joblibs from fit_yield_model.py, at most one per crop (e.g. "
+                         "cereal_yield_153.joblib legume_yield_153.joblib). Adds a yield_tha "
+                         "column; each model fills it only for polygons whose predicted class is "
+                         "that model's own `crop`. Repeatable.")
+    ap.add_argument("--amp-all-polygons", action="store_true",
+                    help="also give area_below_min and unsegmented_blob polygons an ndvi_amp. They "
+                         "are rasterised under the classified polygons (which keep every pixel "
+                         "they had) and the datacube read is widened to cover them; a tile with "
+                         "only such polygons is read too. Costs one NDVI zonal pass over their "
+                         "pixels plus any widening of the read. Without it they carry no ndvi_amp "
+                         "(the behaviour of the released maps).")
+    ap.add_argument("--write-features", action="store_true",
+                    help="write the classifier's feature matrix (one row per polygon that reached "
+                         "the classifier, keyed by stub, poly_idx, year) to "
+                         "<out without .gpkg>_features.parquet, stamped with the same provenance. "
+                         "A later yield or classifier change is then a re-score of this table.")
     ap.add_argument("--out", required=True, help="output GeoPackage")
     ap.add_argument("--erode-m", type=float, default=10.0)
     ap.add_argument("--min-obs", type=int, default=10)
@@ -295,7 +386,7 @@ def main():
                          "Predicted classes (e.g. Canola) exempted from --crop-gate-shape -- "
                          "they still need --crop-gate-amp, just not the stricter shape check. "
                          "Motivated by the shape gate's canola-specific recall shortfall "
-                         "(83.4% vs cereal 95.1%/legume 95.5%, PHENOLOGY_GATE.md). No effect "
+                         "(83.4%% vs cereal 95.1%%/legume 95.5%%, PHENOLOGY_GATE.md). No effect "
                          "unless --crop-gate-shape is also given.")
     ap.add_argument("--grid-touch-tol-m", type=float, default=10.0,
                     help="a polygon within this many metres of ITS OWN tile's edge is flagged "
@@ -355,10 +446,15 @@ def main():
     print(f"model: {B['target']}, sources {[k for k, _ in sources]}, {len(columns)} features, "
           f"classes {classes}")
 
-    YB = joblib.load(args.yield_model) if args.yield_model else None
-    if YB is not None:
-        print(f"yield model: {YB['crop']}, {len(YB['columns'])} features, "
-              f"trained on {YB['n_train']} paddocks, median {YB['yield_median']:.2f} t/ha")
+    YBS = load_yield_models(args.yield_model, B, sources, classes)
+    yfeat = {crop: [] for crop in YBS}   # yield features present per scored polygon, for the log
+
+    # The NDVI series every ndvi_amp comes from: the first classifier source with an NDVI column
+    # (the per-pixel-then-median `indices` pass for every model shipped so far).
+    amp_src = next(((k, c) for k, c in sources if any("ndvi" in x for x in c)), None)
+    amp_col = next(x for x in amp_src[1] if "ndvi" in x) if amp_src else None
+    if args.amp_all_polygons and amp_src is None:
+        print("WARNING: --amp-all-polygons ignored: the classifier has no NDVI source")
 
     SG = joblib.load(args.crop_gate_shape) if args.crop_gate_shape else None
     if SG is not None:
@@ -370,6 +466,28 @@ def main():
         print(f"shape gate: {SG['thresholds']}, held-out recall "
               f"{recall:.1%} on {SG['n_train']} NVT trials "
               f"(output/PHENOLOGY_GATE.md — NOT validated against ABS area ratio)")
+
+    from provenance import code_version, model_info, utcnow
+    prov = {"schema": 1, "method": {
+        "classifier": model_info(args.model, B),
+        "yield_models": {crop: model_info(path, yb) for crop, (path, yb, _) in YBS.items()},
+        "yield_tha": ("trial-scale t/ha (NVT single-site yield equivalent, no ABS calibration), "
+                      "written where pred equals a yield model's crop, NULL elsewhere") if YBS else None,
+        "settings": {
+            "min_area_ha": args.min_area_ha, "max_area_ha": args.max_area_ha,
+            "crop_gate_amp": args.crop_gate_amp,
+            "crop_gate_shape": ({"file": os.path.basename(args.crop_gate_shape),
+                                 "sha256": model_info(args.crop_gate_shape, SG)["sha256"]}
+                                if SG is not None else None),
+            "shape_gate_skip_classes": args.shape_gate_skip_classes,
+            "min_obs": args.min_obs, "min_clear_frac": args.min_clear_frac, "doy": args.doy,
+            "erode_m": args.erode_m, "tree_mask": not args.no_tree_mask,
+            "amp_all_polygons": bool(args.amp_all_polygons and amp_src is not None),
+            "grid_touch_tol_m": args.grid_touch_tol_m,
+        },
+        "code": code_version(),
+    }, "run": {}, "history": []}
+    feat_parts = [] if args.write_features else None
 
     zarr_recs = []
     zarr_path = None
@@ -457,13 +575,19 @@ def main():
             big = poly_all.area_ha > args.max_area_ha
             poly_all.loc[big, "abstain_reason"] = "unsegmented_blob"
         poly = poly_all[poly_all.abstain_reason == ""].reset_index(drop=True)
-        if poly.empty:
+        # The size-filtered polygons (area_below_min, unsegmented_blob). Never classified; with
+        # --amp-all-polygons they get an ndvi_amp from this tile's read.
+        extra = poly_all[poly_all.abstain_reason != ""].reset_index(drop=True)
+        n_extra = len(extra) if (args.amp_all_polygons and amp_src is not None) else 0
+        if poly.empty and not n_extra:
             print(f"{stub}: {len(poly_all)} polygons, none of usable size", flush=True)
             out_parts.append(poly_all.assign(stub=stub,
                                              year=int(a["year"]) if "year" in a else -1))
             continue
 
-        b = poly.total_bounds
+        # Widened to every polygon with --amp-all-polygons. The pixel grid is anchored to the CRS,
+        # not to the bounds, so a wider read gives a classified polygon the same pixels.
+        b = (poly_all if n_extra else poly).total_bounds
         year = int(a["year"]) if "year" in a else pd.to_datetime(a["start"]).year
         # Named `date0/date1`, not `t0/t1`: those are the wall-clock stamps this loop times
         # itself with, and shadowing them turned every tile into a TypeError.
@@ -476,27 +600,37 @@ def main():
                      output_crs="EPSG:3577", resolution=(-10, 10), group_by="solar_day")
         if ds.sizes.get("time", 0) == 0:
             print(f"{stub}: no scenes", flush=True)
+            if poly.empty:   # carried exactly as before --amp-all-polygons existed
+                out_parts.append(poly_all.assign(stub=stub,
+                                                 year=int(a["year"]) if "year" in a else -1))
             continue
         t_read = time.time() - t0
 
         t1 = time.time()
         tr = ds.geobox.transform
         shape = (ds.sizes["y"], ds.sizes["x"])
-        eroded = poly.geometry.buffer(-args.erode_m)
-        # A polygon narrower than 2x the erosion vanishes; fall back to its raw shape rather
-        # than dropping it silently, matching extract_paddock.py's `+noerode` case.
-        eroded = gpd.GeoSeries([g if (not g.is_empty and g.area > 0) else r
-                                for g, r in zip(eroded, poly.geometry)], crs=poly.crs)
+        def erode(geoms):
+            e = geoms.buffer(-args.erode_m)
+            # A polygon narrower than 2x the erosion vanishes; fall back to its raw shape rather
+            # than dropping it silently, matching extract_paddock.py's `+noerode` case.
+            return gpd.GeoSeries([g if (not g.is_empty and g.area > 0) else r
+                                  for g, r in zip(e, geoms)], crs=geoms.crs)
+
+        n_poly = len(poly)
         # `rasterize` paints later shapes over earlier ones, so a pixel shared by two touching
-        # polygons is assigned to exactly one — no polygon can borrow another's pixels.
-        labels = rasterize(((g, i) for i, g in enumerate(eroded)), out_shape=shape,
+        # polygons is assigned to exactly one — no polygon can borrow another's pixels. The
+        # size-filtered polygons (labels n_poly..) go FIRST, so every classified polygon keeps
+        # exactly the pixels it would have had without them.
+        shapes = [(g, n_poly + i) for i, g in enumerate(erode(extra.geometry))] if n_extra else []
+        shapes += [(g, i) for i, g in enumerate(erode(poly.geometry))]
+        labels = rasterize(shapes, out_shape=shape,
                            transform=tr, fill=-1, dtype="int32", all_touched=False)
 
-        treed = np.zeros(len(poly), np.float32)
+        treed = np.zeros(n_poly, np.float32)
         if masker is not None:
             bb = ds.geobox.extent.boundingbox
             pad_deg = max(bb.right - bb.left, bb.top - bb.bottom) / 111_320.0 + 0.004
-            cen = poly.to_crs("EPSG:4326").geometry.unary_union.centroid
+            cen = (poly if n_poly else extra).to_crs("EPSG:4326").geometry.unary_union.centroid
             tree, tstats = masker.mask_for_geobox(ds.geobox, cen.x, cen.y, pad_deg=pad_deg)
             if tstats.get("chm_covered"):
                 for i in range(len(poly)):
@@ -507,7 +641,6 @@ def main():
             else:
                 treed[:] = np.nan
 
-        n_poly = len(poly)
         # ONE ZONAL PASS PER SOURCE, JOINED EXACTLY AS TRAINING JOINED THEM. A model fitted from
         # --indices AND --bands (the shipped+sharma6 classifier: NDVI/NDYI/CFI per-pixel-then-
         # median from IDX_BANDS, plus Sharma et al. 2026's six derived from ALL_BANDS medians)
@@ -519,21 +652,43 @@ def main():
         # docstring warns about. Per-source frames are kept UNSUFFIXED in `F_raw_plain` for the
         # yield model and the gates, which were trained on single-source column names.
         times = pd.to_datetime(ds["time"].values)
+        amp_x = None   # ndvi_amp of the size-filtered polygons, by row of `extra`
+
+        def extra_rows():
+            x = extra.assign(stub=stub, year=year)
+            if amp_x is not None:
+                x["ndvi_amp"] = amp_x.reindex(range(len(extra))).round(3).values
+            return x
+
+        if n_poly == 0:
+            # Only size-filtered polygons in this tile: no classifier pass, only their NDVI.
+            vals, s_clear, s_px = zonal_medians(ds, labels, n_extra, amp_src[1], amp_src[0])
+            amp_x = ndvi_amplitude(long_form(vals, s_clear, s_px, amp_src[1], times,
+                                             args.min_clear_frac)[0], amp_col)
+            out_parts.append(extra_rows())
+            print(f"{stub}: {len(poly_all)} polygons, none of usable size; ndvi_amp for "
+                  f"{amp_x.notna().sum()} ({time.time() - t0:.0f}s)", flush=True)
+            continue
+
         parts_plain, long_gate, gate_cols = {}, None, None
         n_clear = n_px = pi0 = None
         raw_by_kind = {}
         for s_kind, s_cols in sources:
-            vals, s_clear, s_px = zonal_medians(ds, labels, n_poly, s_cols, s_kind)
+            # The NDVI source also covers the size-filtered polygons (labels n_poly..), split off
+            # straight after, so everything below sees exactly the classified polygons' arrays.
+            with_x = bool(n_extra) and s_kind == amp_src[0]
+            vals, s_clear, s_px = zonal_medians(ds, labels, n_poly + (n_extra if with_x else 0),
+                                                s_cols, s_kind)
+            if with_x:
+                amp_x = ndvi_amplitude(long_form(vals[n_poly:], s_clear[n_poly:], s_px[n_poly:],
+                                                 s_cols, times, args.min_clear_frac)[0], amp_col)
+                vals, s_clear, s_px = vals[:n_poly], s_clear[:n_poly], s_px[:n_poly]
             raw_by_kind[s_kind] = (vals, s_cols)
-            keep_obs = (s_clear / np.maximum(s_px, 1)[:, None]) >= args.min_clear_frac
-            pi, ti = np.nonzero(keep_obs)
+            long_s, pi = long_form(vals, s_clear, s_px, s_cols, times, args.min_clear_frac)
             if pi.size == 0:
                 break
             if n_clear is None:
                 n_clear, n_px, pi0 = s_clear, s_px, pi   # same fmask/labels for every source
-            long_s = pd.DataFrame({"TrialCode": pi, "time": times[ti]})
-            for j, c in enumerate(s_cols):
-                long_s[c] = vals[pi, ti, j]
             if long_gate is None and any("ndvi" in c for c in s_cols):
                 long_gate, gate_cols = long_s, s_cols
             # Long form, so the SAME `build_features` the model was trained with does the
@@ -542,7 +697,11 @@ def main():
             parts_plain[s_kind] = build_features(long_s, s_cols, False, None, B.get("bin_step"))
         t_zonal = time.time() - t1
         if len(parts_plain) < len(sources):
+            # Carried with their reason (before 2026-12-11 the whole tile vanished from the output).
             print(f"{stub}: no polygon-dates clear enough", flush=True)
+            out_parts.append(poly.assign(stub=stub, year=year, abstain_reason="too_few_observations"))
+            if len(extra):
+                out_parts.append(extra_rows())
             continue
         pi = pi0
         frames = list(parts_plain.values())
@@ -556,19 +715,25 @@ def main():
         n_obs = pd.Series(pi).value_counts()
         ok = F.index[F.index.map(n_obs).fillna(0) >= args.min_obs]
         F = F.loc[ok]
+
+        # NDVI amplitude per polygon, from the same long form the features are built from, so
+        # the gate sees exactly the series the classifier does. Computed whether or not the
+        # gate is on: every polygon carries it, so a user can pick their own threshold later.
+        amp = None
+        ndvi_col = next((c for c in (gate_cols or []) if "ndvi" in c), None)
+        if ndvi_col:
+            amp = ndvi_amplitude(long_gate, ndvi_col)
+
         if F.empty:
             print(f"{stub}: no polygon has {args.min_obs} clear observations", flush=True)
             poly["abstain_reason"] = "too_few_observations"
+            if amp is not None:
+                poly["ndvi_amp"] = amp.reindex(poly.index).round(3).values
             out_parts.append(poly.assign(stub=stub, year=year))
+            # Before 2026-12-11 the size-filtered polygons of such a tile were dropped here.
+            if len(extra):
+                out_parts.append(extra_rows())
             continue
-
-        # NDVI amplitude per polygon, from the same long form the features are built from, so
-        # the gate sees exactly the series the classifier does.
-        amp = None
-        ndvi_col = next((c for c in (gate_cols or []) if "ndvi" in c), None)
-        if args.crop_gate_amp is not None and ndvi_col:
-            q = long_gate.groupby("TrialCode")[ndvi_col].quantile([0.1, 0.9]).unstack()
-            amp = (q[0.9] - q[0.1])
 
         shape_pass = None
         if SG is not None and ndvi_col:
@@ -589,6 +754,7 @@ def main():
         g["compactness"] = (g.geometry.length / np.sqrt(g.geometry.area)).round(3)
         if amp is not None:
             g["ndvi_amp"] = amp.reindex(F.index).round(3).values
+        if amp is not None and args.crop_gate_amp is not None:
             fails = g.ndvi_amp.fillna(0) < args.crop_gate_amp
             # The class probabilities are still written for an abstained polygon. They are what a
             # reviewer needs to see to judge whether the gate threw away something real, and
@@ -632,35 +798,49 @@ def main():
             (n_clear[F.index].sum(1) / np.maximum(n_px[F.index] * n_clear.shape[1], 1)), 3)
         g["treed_frac"] = np.round(treed[F.index], 3)
         g["n_feat_present"] = F.notna().sum(axis=1).values
-        if YB is not None:
-            # Only polygons the classifier actually called YB['crop'] get scored — an abstained
-            # polygon has pred None, which never matches, so it is left NaN rather than guessed.
-            is_target = (pred == YB["crop"])
+        if YBS:
             g["yield_tha"] = np.nan
-            g["yield_tha_calibrated"] = np.nan
-            if is_target.any():
-                # Unsuffixed: the yield model was fitted from a single source, so its column
-                # names carry no "@source" tag even when the classifier's do.
-                Fy = F_raw_plain.reindex(columns=YB["columns"]).loc[F.index]
-                raw = YB["model"].predict(Fy.values[is_target])
-                # Raw is NVT-trial-equivalent yield, not commercial paddock yield (trial plots
-                # under trial management out-yield the field around them). `calibration_factor`
-                # is the measured NVT->ABS offset — see fit_yield_model.py and
-                # output/YIELD_CALIBRATION.md. Both columns ship; never only the calibrated one.
-                g.loc[is_target, "yield_tha"] = np.round(raw, 2)
-                g.loc[is_target, "yield_tha_calibrated"] = np.round(
-                    raw * YB.get("calibration_factor", 1.0), 2)
+        for crop, (_, yb, ysrc) in YBS.items():
+            # Only polygons the classifier actually called this model's crop get scored — an
+            # abstained polygon has pred None, which never matches, so it is left NaN rather
+            # than guessed.
+            is_target = (pred == crop)
+            if not is_target.any():
+                continue
+            if len(ysrc) == 1:
+                # Unsuffixed: fitted from a single source (the 51-feature cereal model), so its
+                # column names carry no "@source" tag even when the classifier's do.
+                Fsrc = F_raw_plain
+            elif len(sources) > 1 and {k for k, _ in ysrc} == set(parts_plain):
+                Fsrc = F_raw          # the classifier's own suffixed, joined frame
+            else:
+                fr = [parts_plain[k].add_suffix(f"@{k}") for k, _ in ysrc]
+                Fsrc = fr[0].join(fr[1:], how="inner")
+            Fy = Fsrc.reindex(columns=yb["columns"]).loc[F.index]
+            # Trial-scale yield, not commercial paddock yield (trial plots under trial
+            # management out-yield the field around them). No ABS calibration is applied:
+            # ABS and ABARES are comparison series only (removed 2026-09-21, see
+            # output/YIELD_CALIBRATION.md). An old bundle's `calibration_factor` is ignored.
+            g.loc[is_target, "yield_tha"] = np.round(yb["model"].predict(Fy.values[is_target]), 2)
+            yfeat[crop].extend(Fy.notna().sum(axis=1).values[is_target].tolist())
         out_parts.append(g)
+        if feat_parts is not None:
+            Fo = F.astype("float32")
+            Fo.insert(0, "year", np.int16(year))
+            Fo.insert(0, "poly_idx", F.index.values.astype("int32"))
+            Fo.insert(0, "stub", stub)
+            feat_parts.append(Fo.reset_index(drop=True))
 
         # The polygons that never reached the model, carried through with their reason.
         missed = poly.drop(index=F.index)
         if len(missed):
             missed = missed.copy()
             missed["abstain_reason"] = "too_few_observations"
+            if amp is not None:
+                missed["ndvi_amp"] = amp.reindex(missed.index).round(3).values
             out_parts.append(missed.assign(stub=stub, year=year))
-        if len(poly_all) > len(poly):
-            rest = poly_all[poly_all.abstain_reason != ""].copy()
-            out_parts.append(rest.assign(stub=stub, year=year))
+        if len(extra):
+            out_parts.append(extra_rows())
 
         if zarr_path is not None:
             # The raw (paddock, scene) medians the classifier just built its DOY bins from.
@@ -697,23 +877,47 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     P.to_file(args.out, layer="paddocks", driver="GPKG")
     print(f"\n{len(P)} polygons over {P.stub.nunique()} tiles -> {args.out}")
+    from provenance import stamp
+    prov["run"] = {"step": "predict_tile", "utc": utcnow(), "output": os.path.basename(args.out),
+                   "n_polygons": int(len(P)), "n_tiles": int(P.stub.nunique()),
+                   "years": sorted(int(y) for y in P["year"].dropna().unique())}
+    stamp(args.out, prov)
+    print(f"provenance stamped into {args.out} (python provenance.py show {args.out})")
+    if feat_parts:
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        fpath = os.path.splitext(args.out)[0] + "_features.parquet"
+        table = pa.Table.from_pandas(pd.concat(feat_parts, ignore_index=True), preserve_index=False)
+        table = table.replace_schema_metadata({**(table.schema.metadata or {}),
+                                               b"paddock_species_provenance": json.dumps(prov).encode()})
+        pq.write_table(table, fpath, compression="zstd")
+        print(f"features: {table.num_rows} polygons x {table.num_columns - 3} classifier columns -> {fpath}")
     if zarr_path is not None and zarr_recs:
         write_chunk_zarr(zarr_path, zarr_recs,
                          f"{args.model} ({', '.join(k for k, _ in sources)})")
-    print(P.groupby(["year", "pred"], dropna=False).agg(n=("pred", "size"),
+    if "pred" not in P.columns:
+        # No polygon in this batch reached the classifier (all size-filtered). Until 2026-12-11 the
+        # summary below raised KeyError here, after the output was written, and the batch exited 1.
+        P["pred"] = None
+    print(P.groupby(["year", "pred"], dropna=False).agg(n=("stub", "size"),
                                                         ha=("area_ha", "sum")).round(0).to_string())
     if "abstain_reason" in P:
         cls = P.abstain_reason.fillna("") == ""
         print(f"\nCOVERAGE: {int(cls.sum())} of {len(P)} polygons classified "
               f"({100 * cls.mean():.1f} %), {P.loc[cls, 'area_ha'].sum() / P.area_ha.sum() * 100:.1f} % by area")
         print(P[~cls].abstain_reason.value_counts().to_string())
-    if "yield_tha" in P.columns:
-        yv = P["yield_tha"].dropna()
-        yc = P["yield_tha_calibrated"].dropna()
-        print(f"\nYIELD ({YB['crop']}): {len(yv)} polygons scored, "
-              f"raw (NVT-equivalent) mean {yv.mean():.2f} t/ha, median {yv.median():.2f} t/ha")
-        print(f"  calibrated (x{YB.get('calibration_factor', 1.0):.4f}, ABS-offset): "
-              f"mean {yc.mean():.2f} t/ha, median {yc.median():.2f} t/ha")
+    for crop, (path, yb, _) in YBS.items():
+        yv = P.loc[P["pred"] == crop, "yield_tha"].dropna() if "yield_tha" in P.columns else pd.Series(dtype=float)
+        nf = pd.Series(yfeat[crop], dtype=float)
+        print(f"\nYIELD ({crop}, {os.path.basename(path)}): {len(yv)} polygons scored, trial-scale "
+              f"mean {yv.mean():.2f} t/ha, median {yv.median():.2f} t/ha; yield features present "
+              f"per scored polygon: median {nf.median():.0f} of {len(yb['columns'])} (min "
+              f"{nf.min():.0f})" if len(yv) else f"\nYIELD ({crop}): no polygon predicted {crop}")
+    if "ndvi_amp" in P.columns:
+        miss = P.loc[P["ndvi_amp"].isna(), "abstain_reason"].fillna("").value_counts()
+        print(f"ndvi_amp: on {int(P['ndvi_amp'].notna().sum())} of {len(P)} polygons; missing by "
+              f"abstain_reason: " + (", ".join(f"{k or 'classified'} {v}" for k, v in miss.items())
+                                     or "none"))
 
 
 if __name__ == "__main__":

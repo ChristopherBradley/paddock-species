@@ -1,0 +1,25 @@
+#!/bin/bash
+#PBS -N ftw_fetch_v3
+#PBS -P xe2
+#PBS -q copyq
+#PBS -l ncpus=1
+#PBS -l mem=32GB
+#PBS -l walltime=10:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# Fields of the World (2024 and 2025, all labels) for the v3 evaluation: AgriWebb farm cells
+# (6 km cells, 4 km buffer) and 300 random cropped fields (1 km buffer). copyq has internet.
+set -euo pipefail
+export PROJ_NETWORK=OFF NUMPY_MADVISE_HUGEPAGE=0 OMP_NUM_THREADS=1
+PY=/g/data/xe2/John/geospatenv/bin/python
+D=/scratch/xe2/cb8590/paddock-species-data/derived
+V=$D/v3/ftw
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks
+[ -s $V/ftw_random_fields.gpkg ] || $PY ftw_compare.py fetch --index $D/ftw/ftw_file_index.csv \
+    --sites $V/random_fields.csv --buffer-m 1000 --out $V/ftw_random_fields.gpkg --stage-dir $V/stage_random
+[ -s $V/ftw_agriwebb_SENSITIVE.gpkg ] || $PY ftw_compare.py fetch --index $D/ftw/ftw_file_index.csv \
+    --sites $V/agriwebb_cells_SENSITIVE.csv --buffer-m 4000 --out $V/ftw_agriwebb_SENSITIVE.gpkg --stage-dir $V/stage_agriwebb_SENSITIVE
+echo "Done ftw_fetch_v3"

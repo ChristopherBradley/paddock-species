@@ -1,0 +1,21 @@
+#!/bin/bash
+#PBS -N gee_up_2021
+#PBS -P xe2
+#PBS -q copyq
+#PBS -l ncpus=1
+#PBS -l mem=16GB
+#PBS -l walltime=10:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+# PRIVATE on purpose: GRDC must review the manuscript before the maps are released publicly.
+set -uo pipefail
+PY=/g/data/xe2/cb8590/miniconda/envs/shelterbelts/bin/python
+SCRIPT=/home/147/cb8590/Projects/paddock-species/src/paddocks/upload_polygons_to_gee.py
+for Y in 2021 2022 2023 2025; do
+  RUN=/scratch/xe2/cb8590/paddock-species-data/derived/national${Y}_9km; NAME=paddock_species_national_${Y}_9km_crops
+  echo ">>> $(date '+%F %T') $Y"
+  $PY $SCRIPT --gpkg $RUN/national_${Y}_crops_final.gpkg --stage-dir $RUN/gee_stage      --asset-ids-out $RUN/gee_asset_ids.txt --bucket cb8590-shelterbelts-gee --gcs-prefix $NAME      --folder projects/ee-christopher-bradley/assets/$NAME --project ee-christopher-bradley      --key /home/147/cb8590/gee-uploader-key.json --n-shards 20 --workers 4 --private
+  echo ">>> $(date '+%F %T') $Y rc=$?"
+done

@@ -1,0 +1,86 @@
+#!/bin/bash
+#PBS -N fit_yield_153
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=1
+#PBS -l mem=8GB
+#PBS -l walltime=01:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# Fit the two DEPLOYABLE yield models the manuscript now describes (NEXT_STEPS.md section 2.2 item 4,
+# user decision 2026-11-19): cereal (Wheat+Barley+Oat pooled) and legume (five species pooled), each
+# on the classifier's own 153 features (NDVI/NDYI/CFI per-pixel-then-median plus the six Sharma et
+# al. 2026 indices from band medians), on every keep_reviewed row with a yield. The feature assembly
+# is train_yield.py's, so these are the models validated in YIELD_GROUP3_9INDEX.md (spatial R2 0.564
+# cereal, 0.458 legume); this job fits them on all rows, it does not re-validate them.
+#
+# New file names. models/cereal_yield.joblib (51 features) made the yield_tha in the nine released
+# maps and stays as their record (output/LAYER_PROVENANCE.md); nothing here overwrites it.
+# run_national.sh's YIELD_MODELS points at the two files written below.
+#
+# --match-classifier refuses to save a model whose sources, value columns, bin step or columns the
+# classifier's zonal passes in predict_tile.py do not produce. The check at the end asserts each
+# model's column list is exactly the one yield_pred_vs_actual.py assembles for the validated arm.
+#
+# SIZE AND COST. Inputs are ~60 MB of CSV (ts_v2 45 files, bands_ts 92 files); two HGB fits on
+# ~1,100 and ~490 rows plus one re-assembly for the check. Expected well under 15 min and 4 GB.
+# normalbw bills 8 GB on 1 core as 1 core at 1.25 SU/h: ~0.3 SU, at most 1.25 SU at the 1 h limit.
+# One thread, as in yield_refit.pbs, so the fit is reproducible run to run.
+#
+#   qsub src/paddocks/fit_yield_153.pbs
+set -euo pipefail
+export PROJ_NETWORK=OFF
+export NUMPY_MADVISE_HUGEPAGE=0
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+export PYTHONPATH=/g/data/xe2/cb8590/models/pylibs    # openpyxl, for the NVT xlsx
+PY=/g/data/xe2/John/geospatenv/bin/python
+D=/scratch/xe2/cb8590/paddock-species-data/derived
+RAW=/g/data/xe2/cb8590/paddock-species-data/raw
+# The xlsx filename contains spaces, so it must be quoted at every use.
+XLSX="$RAW/2017-2024 NVT Yield and Grain Quality - cbradley - 01.05.2025.xlsx"
+CLF=$D/models/group3_map_sharma6.joblib
+cd /home/147/cb8590/Projects/paddock-species/src/paddocks
+
+for crop in Cereal Legume; do
+    lc=$(echo $crop | tr 'A-Z' 'a-z')
+    echo "==== $crop $(date +%T)"
+    $PY fit_yield_model.py \
+        --indices "$D/samgeo/ts_v2/*_SENSITIVE.csv" \
+        --bands "$D/samgeo/bands_ts/*_SENSITIVE.csv" \
+        --bands-keep-families ndre2 vi2 vi3 vdvi vci evi2_sharma \
+        --match-classifier $CLF \
+        --labeled $D/nvt_trials_labeled.csv \
+        --keep $D/keep_arms/keep_reviewed_SENSITIVE.csv \
+        --yields "$XLSX" --crop $crop --group \
+        --out $D/models/${lc}_yield_153.joblib
+done
+
+echo "==== check against the validated assembly $(date +%T)"
+$PY - "$D" "$XLSX" <<'PYEOF'
+import json, sys, types
+import joblib
+from yield_pred_vs_actual import load_matrix
+D, xlsx = sys.argv[1], sys.argv[2]
+a = types.SimpleNamespace(labeled=f"{D}/nvt_trials_labeled.csv", keep=f"{D}/keep_arms/keep_reviewed_SENSITIVE.csv",
+                          yields=xlsx, indices=f"{D}/samgeo/ts_v2/*_SENSITIVE.csv",
+                          bands=f"{D}/samgeo/bands_ts/*_SENSITIVE.csv", s1=None, min_obs=10,
+                          bands_keep_families=["ndre2", "vi2", "vi3", "vdvi", "vci", "evi2_sharma"])
+F, meta, cols = load_matrix(a)
+clf = json.load(open(f"{D}/models/group3_map_sharma6.json"))
+bad = 0
+for crop in ["Cereal", "Legume"]:
+    b = joblib.load(f"{D}/models/{crop.lower()}_yield_153.joblib")
+    n_rows = int((meta.crop == crop).sum())
+    same_cols = b["columns"] == [c for c in cols if c in set(b["columns"])]
+    same_set = set(b["columns"]) == set(clf["columns"])
+    print(f"{crop}: {len(b['columns'])} columns, validated column order {same_cols}, same set as the "
+          f"classifier {same_set}; {b['n_train']} rows fitted vs {n_rows} in the validated matrix; "
+          f"feature set {b['feature_set']}; sha of classifier {b['classifier']['sha256'][:12]}")
+    bad += (not same_cols) or (not same_set) or b["n_train"] != n_rows
+sys.exit(1 if bad else 0)
+PYEOF
+ls -la $D/models/*_yield_153.*
+echo "Done fit_yield_153"

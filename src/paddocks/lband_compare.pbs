@@ -1,0 +1,47 @@
+#!/bin/bash
+#PBS -N lband_cmp
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=4
+#PBS -l mem=16GB
+#PBS -l walltime=03:00:00
+#PBS -l storage=gdata/xe2+scratch/xe2
+#PBS -l wd
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+
+# Steps 2-6 of the ALOS-2 L-band test (output/LBAND_ALOS2_PROXY.md): paddock medians from the
+# downloaded cells, season features, keep_lbandboth, and every arm on identical rows with a paired
+# bootstrap. Submit only after lband_download.pbs has left the queue and status.csv shows no
+# outstanding requests (memory output-exists-is-not-done).
+set -euo pipefail
+export PROJ_NETWORK=OFF
+export NUMPY_MADVISE_HUGEPAGE=0
+export OMP_NUM_THREADS=4
+export PYTHONPATH=/g/data/xe2/cb8590/models/pylibs
+PY=/g/data/xe2/John/geospatenv/bin/python
+D=/scratch/xe2/cb8590/paddock-species-data/derived
+RAW=/g/data/xe2/cb8590/paddock-species-data/raw
+REPO=/home/147/cb8590/Projects/paddock-species
+XLSX="$RAW/2017-2024 NVT Yield and Grain Quality - cbradley - 01.05.2025.xlsx"
+cd $REPO/src/paddocks
+
+$PY -W ignore lband_extract.py --cells $D/lband/cells \
+    --coverage $D/lband/lband_coverage_per_trial_SENSITIVE.csv \
+    --review-gpkg $D/figures/crop_heatmaps/PADDOCK_REVIEW_SENSITIVE.gpkg \
+    --reviewed $D/reviewed_trials_SENSITIVE.csv \
+    --ts-out $D/lband/lband_paddock_ts_SENSITIVE.csv \
+    --feat-out $D/lband/lband_features_SENSITIVE.csv
+
+$PY -W ignore lband_compare.py \
+    --indices "$D/samgeo/ts_v2/*_SENSITIVE.csv" --bands "$D/samgeo/bands_ts/*_SENSITIVE.csv" \
+    --s1 $D/s1_paddock_ts_SENSITIVE.csv --lband $D/lband/lband_features_SENSITIVE.csv \
+    --labeled $D/nvt_trials_labeled.csv --yields "$XLSX" \
+    --keep $D/keep_arms/keep_reviewed_SENSITIVE.csv \
+    --keep-s1 $D/keep_arms/keep_s1both_SENSITIVE.csv \
+    --test-keep $D/keep_arms/testkeep_temporal_SENSITIVE.csv \
+    --keep-out $D/keep_arms/keep_lbandboth_SENSITIVE.csv \
+    --sanity ${CMP_EXTRA:-} \
+    --out $REPO/output/arms/LBAND_COMPARE.md \
+    --pred-out $D/lband/lband_predictions_SENSITIVE.csv
+echo "Done lband_compare"

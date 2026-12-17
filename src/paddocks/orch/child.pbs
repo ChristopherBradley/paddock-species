@@ -1,0 +1,8 @@
+#!/bin/bash
+#PBS -P xe2
+#PBS -q normalbw
+#PBS -l ncpus=1,mem=4GB,walltime=00:01:00
+#PBS -l storage=scratch/xe2
+#PBS -o /scratch/xe2/cb8590/paddock-species-logs/
+#PBS -e /scratch/xe2/cb8590/paddock-species-logs/
+sleep 5; echo child ok

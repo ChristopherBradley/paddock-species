@@ -5,9 +5,11 @@ map.
 
 WHY THIS DATASET. Every validation this project has run so far is against labels that also
 trained the model (NVT) or against a negative class the labels cannot support (AgriWebb — see
-`output/PRESENCE_ONLY_LABELS.md`). ABS is neither: it is a census/survey of what farmers actually
-sowed, published by region and year, and it requires no absence labels at all. If mapped canola
-area by SA2 tracks the ABS series, the segmentation mask and the classifier are both working.
+`output/PRESENCE_ONLY_LABELS.md`). ABS is neither, and it needs no absence labels. It is NOT a
+census or survey: from 2022-23 ABS estimates crop area from satellite crop maps made by Digital
+Agriculture Services, plus DAFF levy records where the maps do not reach (ABS "Australian
+Agriculture: Broadacre Crops" methodology, 2023-24; corrected 2026-12-11). So it is another
+model output, a comparison series and not ground truth.
 
 WHERE IT COMES FROM. ABS Data Explorer's SDMX REST API, dataflow `AG_BROADACRE`
 ("Australian Agriculture: Broadacre Crops"). No key, no login, ~1.6 MB.
