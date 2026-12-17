@@ -77,3 +77,9 @@ output/submission*/latex/main.pdf
 *.bst
 *.sty
 **/latex/
+
+# Word build byproducts of the tracked-changes rounds: unpacked .docx folders (with co-authors'
+# comments and embedded fonts), comment-thread dumps, paragraph views and diffs. Regenerable from
+# the Google Doc and src/manuscript_v*/; the thread dumps hold private review comments.
+output/manuscript_scidata/v*_tracked/
+**/*_unpacked/
